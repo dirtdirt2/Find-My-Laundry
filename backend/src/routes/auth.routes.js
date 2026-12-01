@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
 import { login } from '../controllers/auth.controller.js';
+import { loginValidator } from '../validators/auth.validator.js';
 import { hashPassword } from '../utils/password.js';
 import {
   createOtpCode,
@@ -41,7 +42,7 @@ async function issueOtp(connection, userId) {
   return { code, expiresAt };
 }
 
-router.post('/login', login);
+router.post('/login', loginValidator, login);
 
 router.post('/register', async (req, res, next) => {
   const fullName = String(req.body?.fullName ?? '').trim();
