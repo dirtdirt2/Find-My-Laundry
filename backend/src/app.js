@@ -6,7 +6,7 @@ import authRoutes from './routes/auth.routes.js';
 import shopRoutes from './routes/shops.routes.js';
 import { checkDatabaseConnection } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
-
+import searchRoutes from './routes/search.routes.js';
 const app = express();
 const allowedOrigins = new Set(
   (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
@@ -58,6 +58,7 @@ app.get('/api/health', async (_req, res) => {
 app.use('/api', apiLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/shops', shopRoutes);
+app.use('/api/search', searchRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
