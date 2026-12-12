@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS laundry_shops (
   open_until VARCHAR(40) NOT NULL DEFAULT '',
   image_url VARCHAR(1000) NOT NULL DEFAULT '',
   address VARCHAR(255) NOT NULL DEFAULT '',
+  latitude DECIMAL(10, 8) NULL,
+  longitude DECIMAL(11, 8) NULL,
   description TEXT NOT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
