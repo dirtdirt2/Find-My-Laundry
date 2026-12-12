@@ -2,12 +2,19 @@ import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
+
 import authRoutes from './routes/auth.routes.js';
+import { createProfileRouter } from './routes/profile.routes.js';
 import { createShopRouter } from './routes/shops.routes.js';
+
+import { sessionMiddleware } from './config/session.js';
+import { requireAuth } from './middleware/require-auth.js';
+
 import { checkDatabaseConnection, pool } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 
 const app = express();
+
 const allowedOrigins = new Set(
   (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
     .split(',')
@@ -16,21 +23,27 @@ const allowedOrigins = new Set(
 );
 
 app.disable('x-powered-by');
+
 if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
   app.set('trust proxy', 1);
 }
 
 app.use(helmet());
+
 app.use(cors({
   origin(origin, callback) {
-    // Requests from non-browser clients (curl/Postman) have no Origin header.
     if (!origin || allowedOrigins.has(origin)) return callback(null, true);
     return callback(new Error('This origin is not allowed by the API CORS policy.'));
   },
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
+
 app.use(express.json({ limit: '20kb' }));
+
+// Initialize sessions before routes that require authentication.
+app.use(sessionMiddleware);
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -38,6 +51,7 @@ const apiLimiter = rateLimit({
   standardHeaders: 'draft-8',
   legacyHeaders: false,
 });
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 40,
@@ -56,8 +70,13 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api', apiLimiter);
+
 app.use('/api/auth', authLimiter, authRoutes);
+
+app.use('/api/profile', createProfileRouter({ pool, requireAuth }));
+
 app.use('/api/shops', createShopRouter(pool));
+
 app.use(notFoundHandler);
 app.use(errorHandler);
 

@@ -1,4 +1,3 @@
-
 import { loginUser } from '../services/auth.service.js';
 
 export async function login(req, res, next) {
@@ -13,9 +12,25 @@ export async function login(req, res, next) {
 
         const user = await loginUser(email.trim(), password);
 
-        return res.status(200).json({
-            message: 'Login successful.',
-            user,
+        // Prevent session fixation by generating a new session ID.
+        req.session.regenerate((error) => {
+            if (error) {
+                return next(error);
+            }
+
+            // Associate the session with the authenticated user.
+            req.session.userId = user.id;
+
+            req.session.save((error) => {
+                if (error) {
+                    return next(error);
+                }
+
+                return res.status(200).json({
+                    message: 'Login successful.',
+                    user,
+                });
+            });
         });
     } catch (error) {
         if (

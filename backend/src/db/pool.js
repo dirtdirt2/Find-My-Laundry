@@ -30,6 +30,8 @@ export const pool = mysql.createPool({
   keepAliveInitialDelay: 0,
   timezone: 'Z',
   charset: 'utf8mb4',
+  allowPublicKeyRetrieval:
+    process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
   ssl: sslEnabled ? { rejectUnauthorized: true } : undefined,
 });
 

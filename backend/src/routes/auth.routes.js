@@ -4,6 +4,7 @@ import { pool } from '../db/pool.js';
 import { login } from '../controllers/auth.controller.js';
 import { loginValidator } from '../validators/auth.validator.js';
 import { hashPassword } from '../utils/password.js';
+import { requireAuth } from '../middleware/require-auth.js';
 import {
   createOtpCode,
   getOtpExpiryDate,
@@ -43,6 +44,41 @@ async function issueOtp(connection, userId) {
 }
 
 router.post('/login', loginValidator, login);
+
+
+router.get('/me', requireAuth, (req, res) => {
+  return res.json({
+    authenticated: true,
+    user: {
+      id: req.user.id,
+    },
+  });
+});
+
+router.post('/logout', (req, res, next) => {
+  if (!req.session) {
+    return res.json({
+      message: 'Logged out successfully.',
+    });
+  }
+
+  req.session.destroy((error) => {
+    if (error) {
+      return next(error);
+    }
+
+    res.clearCookie('find_my_laundry.sid', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+    });
+
+    return res.json({
+      message: 'Logged out successfully.',
+    });
+  });
+});
+
 
 router.post('/register', async (req, res, next) => {
   const fullName = String(req.body?.fullName ?? '').trim();
