@@ -3,9 +3,11 @@ const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:500
 
 async function request(path, options = {}) {
   let response;
+
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
+      credentials: 'include',
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
@@ -16,16 +18,25 @@ async function request(path, options = {}) {
   }
 
   const payload = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    throw new Error(payload.error || `Request failed with status ${response.status}.`);
+    const error = new Error(
+      payload.error || payload.message || (Array.isArray(payload.errors) ? payload.errors[0]?.msg : null) || `Request failed with status ${response.status}.`
+    );
+
+    error.status = response.status;
+    throw error;
   }
+
   return payload;
 }
 
+// Laundry shop API
 export function getLaundryShops() {
   return request('/shops');
 }
 
+// Registration and email verification API
 export function registerAccount(values) {
   return request('/auth/register', {
     method: 'POST',
@@ -44,5 +55,39 @@ export function verifyEmailOtp(email, code) {
   return request('/auth/verify-email', {
     method: 'POST',
     body: JSON.stringify({ email, code }),
+  });
+}
+
+// Session authentication API
+export function loginAccount(email, password) {
+  return request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function getCurrentUser() {
+  return request('/auth/me');
+}
+
+export function logoutAccount() {
+  return request('/auth/logout', {
+    method: 'POST',
+  });
+}
+
+// Authenticated profile API
+export function getProfile() {
+  return request('/profile');
+}
+
+export function updateProfile(profile) {
+  return request('/profile', {
+    method: 'PUT',
+    body: JSON.stringify({
+      fullName: profile.fullName,
+      phoneNumber: profile.phoneNumber,
+      location: profile.location,
+    }),
   });
 }

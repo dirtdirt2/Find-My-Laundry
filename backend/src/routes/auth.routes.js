@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
-import { login } from '../controllers/auth.controller.js';
+import { createLoginController } from '../controllers/auth.controller.js';
 import { loginValidator } from '../validators/auth.validator.js';
+import { createAuthSessionRouter } from './auth-session.routes.js';
 import { hashPassword } from '../utils/password.js';
-import { requireAuth } from '../middleware/require-auth.js';
+import { loginUser } from '../services/auth.service.js';
 import {
   createOtpCode,
   getOtpExpiryDate,
@@ -14,6 +15,7 @@ import {
 import { sendVerificationEmail } from '../utils/email.js';
 
 const router = Router();
+const login = createLoginController(loginUser);
 const OTP_RESEND_WAIT_SECONDS = 60;
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -46,38 +48,7 @@ async function issueOtp(connection, userId) {
 router.post('/login', loginValidator, login);
 
 
-router.get('/me', requireAuth, (req, res) => {
-  return res.json({
-    authenticated: true,
-    user: {
-      id: req.user.id,
-    },
-  });
-});
-
-router.post('/logout', (req, res, next) => {
-  if (!req.session) {
-    return res.json({
-      message: 'Logged out successfully.',
-    });
-  }
-
-  req.session.destroy((error) => {
-    if (error) {
-      return next(error);
-    }
-
-    res.clearCookie('find_my_laundry.sid', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-    });
-
-    return res.json({
-      message: 'Logged out successfully.',
-    });
-  });
-});
+router.use(createAuthSessionRouter());
 
 
 router.post('/register', async (req, res, next) => {
