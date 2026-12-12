@@ -8,6 +8,8 @@ import {
 } from 'lucide-react';
 
 import { loginAccount } from '../../services/api.js';
+import { validateLoginForm } from './LoginPage.js';
+import './LoginPage.css';
 import '../register-page/RegisterPage.css';
 
 export default function LoginPage() {
@@ -24,19 +26,10 @@ export default function LoginPage() {
     event.preventDefault();
 
     const normalizedEmail = email.trim();
-    const nextErrors = {};
-
-    // Validate the email before contacting the backend.
-    if (!normalizedEmail) {
-      nextErrors.email = 'Please enter your email address.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      nextErrors.email = 'Please enter a valid email address.';
-    }
-
-    // Password is required for login.
-    if (!password) {
-      nextErrors.password = 'Please enter your password.';
-    }
+    const nextErrors = validateLoginForm({
+      email: normalizedEmail,
+      password,
+    });
 
     setErrors(nextErrors);
     setRequestError('');
@@ -210,6 +203,13 @@ export default function LoginPage() {
         <p className="register-login-prompt">
           Don't have an account? <a href="/register">Create one</a>
         </p>
+
+        <a
+          href="/"
+          className="login-guest-button"
+        >
+          Continue as Guest
+        </a>
 
         <div className="register-backend-note">
           <ShieldCheck size={18} />
