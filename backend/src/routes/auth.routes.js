@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
-import { login } from '../controllers/auth.controller.js';
+import { createLoginController } from '../controllers/auth.controller.js';
 import { loginValidator } from '../validators/auth.validator.js';
+import { createAuthSessionRouter } from './auth-session.routes.js';
 import { hashPassword } from '../utils/password.js';
+import { loginUser } from '../services/auth.service.js';
 import {
   createOtpCode,
   getOtpExpiryDate,
@@ -13,6 +15,7 @@ import {
 import { sendVerificationEmail } from '../utils/email.js';
 
 const router = Router();
+const login = createLoginController(loginUser);
 const OTP_RESEND_WAIT_SECONDS = 60;
 const MAX_OTP_ATTEMPTS = 5;
 
@@ -43,6 +46,10 @@ async function issueOtp(connection, userId) {
 }
 
 router.post('/login', loginValidator, login);
+
+
+router.use(createAuthSessionRouter());
+
 
 router.post('/register', async (req, res, next) => {
   const fullName = String(req.body?.fullName ?? '').trim();
