@@ -1,7 +1,8 @@
-
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
+import { login } from '../controllers/auth.controller.js';
+import { loginValidator } from '../validators/auth.validator.js';
 import { hashPassword } from '../utils/password.js';
 import {
   createOtpCode,
@@ -40,6 +41,8 @@ async function issueOtp(connection, userId) {
 
   return { code, expiresAt };
 }
+
+router.post('/login', loginValidator, login);
 
 router.post('/register', async (req, res, next) => {
   const fullName = String(req.body?.fullName ?? '').trim();
@@ -127,7 +130,7 @@ router.post('/register', async (req, res, next) => {
     });
   } catch (error) {
     if (connection) {
-      await connection.rollback().catch(() => {});
+      await connection.rollback().catch(() => { });
     }
 
     if (error.code === 'ER_DUP_ENTRY') {
@@ -208,7 +211,7 @@ router.post('/resend-otp', async (req, res, next) => {
     });
   } catch (error) {
     if (connection) {
-      await connection.rollback().catch(() => {});
+      await connection.rollback().catch(() => { });
     }
 
     console.error('[OTP Resend Error]', error.message);
@@ -328,7 +331,7 @@ router.post('/verify-email', async (req, res, next) => {
     });
   } catch (error) {
     if (connection) {
-      await connection.rollback().catch(() => {});
+      await connection.rollback().catch(() => { });
     }
 
     return next(error);
