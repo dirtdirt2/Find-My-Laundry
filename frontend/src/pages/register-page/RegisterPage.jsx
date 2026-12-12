@@ -95,7 +95,7 @@ export default function RegisterPage() {
         password: formValues.password,
         acceptedTerms: formValues.acceptedTerms,
       });
-      setOtpMessage(response.message || 'Registration details saved. Check the backend terminal for your local OTP.');
+      setOtpMessage(response.message || 'Registration details saved. Check your email inbox or spam folder for the verification code.');
       setStage('verify');
     } catch (error) {
       setRequestError(error.message);
@@ -130,7 +130,7 @@ export default function RegisterPage() {
     setIsSubmitting(true);
     try {
       const response = await resendEmailOtp(formValues.email.trim());
-      setOtpMessage(response.message || 'A new verification code was generated. Check the backend terminal.');
+      setOtpMessage(response.message || 'A new verification code has been sent to your email. Check your inbox or spam folder.');
     } catch (error) {
       setOtpMessage(error.message);
     } finally {
@@ -314,8 +314,7 @@ export default function RegisterPage() {
             <div className="register-backend-note">
               <ShieldCheck size={18} />
               <p>
-                <strong>Local development:</strong> the OTP is printed in the backend terminal.
-                Actual email delivery must be configured before production registration is enabled.
+                <strong>Email delivery:</strong> Your verification code is sent to your registered email address. Check your inbox and spam folder.
               </p>
             </div>
           </section>
