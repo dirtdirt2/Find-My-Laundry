@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import authRoutes from './routes/auth.routes.js';
 import shopRoutes from './routes/shops.routes.js';
+import { sessionMiddleware } from './config/session.js';
 import { checkDatabaseConnection } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 
@@ -23,14 +24,15 @@ if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
 app.use(helmet());
 app.use(cors({
   origin(origin, callback) {
-    // Requests from non-browser clients (curl/Postman) have no Origin header.
     if (!origin || allowedOrigins.has(origin)) return callback(null, true);
     return callback(new Error('This origin is not allowed by the API CORS policy.'));
   },
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 app.use(express.json({ limit: '20kb' }));
+app.use(sessionMiddleware);
 
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
