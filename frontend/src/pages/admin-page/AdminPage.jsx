@@ -1,133 +1,355 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft, Bell, Check, ChevronRight, CirclePlus, Edit3, Eye, EyeOff,
+  Filter, MapPin, MapPinned, Plus, Search, Star, Trash2, WashingMachine,
+  X, ZoomIn, ZoomOut,
+} from 'lucide-react';
 import { adminRequest, logoutAccount } from '../../services/api.js';
+import './AdminPage.css';
 
+const EMPTY_SHOP = {
+  name: '', address: '', price: '0', distance: '0', openUntil: '8:00 PM',
+  image: '', latitude: '', longitude: '', description: '', services: [],
+  isActive: true,
+};
 const SERVICES = ['Self-Service', 'Full-Service', 'Dry Cleaning'];
-const EMPTY = { name: '', price: '', services: [], isActive: true };
-const FIELDS = [['name', 'Shop name'], ['address', 'Address'], ['price', 'Starting price (₱)'],
-  ['openUntil', 'Open until'], ['distance', 'Distance (km)'], ['image', 'Photo link'],
-  ['latitude', 'Latitude'], ['longitude', 'Longitude'], ['description', 'Description']];
-const BUTTON = 'rounded-lg px-3 py-2 text-sm font-semibold';
-const PRIMARY = `${BUTTON} bg-sky-700 text-white`;
-const SOFT = `${BUTTON} bg-sky-50 text-sky-700`;
-const DANGER = `${BUTTON} bg-red-50 text-red-700`;
-const INPUT = 'w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-gray-900';
-const CARD = 'rounded-2xl bg-white p-3 shadow';
 
 export default function AdminPage() {
-  const [tab, setTab] = useState('Shops');
-  const [data, setData] = useState({ shops: [], reviews: [] });
-  const [form, setForm] = useState(null);
+  const [screen, setScreen] = useState('home');
+  const [shops, setShops] = useState([]);
+  const [reviews, setReviews] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [draft, setDraft] = useState(null);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('All');
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => Promise.all([adminRequest('/shops'), adminRequest('/reviews')])
-    .then(([s, r]) => setData({ shops: s.shops, reviews: r.reviews }))
-    .catch((e) => setError(e.message)), []);
+  const load = useCallback(async () => {
+    try {
+      const [shopData, reviewData] = await Promise.all([
+        adminRequest('/shops'), adminRequest('/reviews'),
+      ]);
+      setShops(shopData.shops || []);
+      setReviews(reviewData.reviews || []);
+      setError('');
+    } catch (err) {
+      setError(err.message || 'Unable to load admin data.');
+    }
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
-  async function run(path, method, body) {
+  const visibleShops = useMemo(() => shops.filter((shop) => {
+    const matches = [shop.name, shop.address, ...(shop.services || [])]
+      .join(' ').toLowerCase().includes(query.toLowerCase());
+    const status = filter === 'Published' ? shop.isActive
+      : filter === 'Hidden' ? !shop.isActive
+      : filter === 'Full-Service' ? (shop.services || []).includes('Full-Service')
+      : true;
+    return matches && status;
+  }), [shops, query, filter]);
+
+  async function perform(path, method = 'GET', body) {
+    setBusy(true);
     setError('');
+    setNotice('');
     try {
       await adminRequest(path, method, body);
       await load();
+      setNotice('Changes saved successfully.');
       return true;
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      setError(err.message || 'Something went wrong.');
       return false;
+    } finally {
+      setBusy(false);
     }
   }
 
-  async function save(event) {
+  function openEditor(shop = null) {
+    setSelected(shop);
+    setDraft(shop ? {
+      ...shop, price: String(shop.price ?? 0), distance: String(shop.distance ?? 0),
+      latitude: shop.latitude == null ? '' : String(shop.latitude),
+      longitude: shop.longitude == null ? '' : String(shop.longitude),
+      services: Array.isArray(shop.services) ? shop.services : [],
+    } : { ...EMPTY_SHOP });
+    setScreen('edit');
+  }
+
+  async function saveShop(event) {
     event.preventDefault();
-    const ok = await run(form.id ? `/shops/${form.id}` : '/shops', form.id ? 'PUT' : 'POST', form);
-    if (ok) setForm(null);
-  }
-
-  const alert = error && <p role="alert" className="text-sm text-red-700">{error} <a className="underline" href="/login">Sign in</a></p>;
-
-  if (form) {
-    return (
-      <form onSubmit={save} className="flex h-full flex-col gap-3 overflow-y-auto bg-slate-50 p-5 text-gray-900">
-        <h1 className="text-xl font-bold">{form.id ? 'Edit shop' : 'Add shop'}</h1>
-        {alert}
-        {FIELDS.map(([key, label]) => (
-          <label key={key} className="text-sm font-medium text-gray-600">
-            {label}
-            <input className={INPUT} value={form[key] ?? ''} required={key === 'name' || key === 'price'}
-              onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
-          </label>
-        ))}
-        <div className="flex flex-wrap gap-2">
-          {SERVICES.map((service) => {
-            const on = form.services.includes(service);
-            const services = on ? form.services.filter((s) => s !== service) : [...form.services, service];
-            return <button type="button" key={service} aria-pressed={on} className={on ? PRIMARY : SOFT}
-              onClick={() => setForm({ ...form, services })}>{service}</button>;
-          })}
-        </div>
-        <div className="flex gap-2">
-          <button type="button" className={`${SOFT} flex-1`} onClick={() => setForm(null)}>Cancel</button>
-          <button className={`${PRIMARY} flex-1`}>Save shop</button>
-        </div>
-      </form>
+    if (!draft) return;
+    const payload = {
+      ...draft,
+      price: Number(draft.price),
+      distance: Number(draft.distance),
+      latitude: draft.latitude === '' ? null : Number(draft.latitude),
+      longitude: draft.longitude === '' ? null : Number(draft.longitude),
+    };
+    const ok = await perform(
+      draft.id ? `/shops/${draft.id}` : '/shops',
+      draft.id ? 'PUT' : 'POST',
+      payload,
     );
+    if (ok) {
+      setSelected(draft.id ? { ...draft, ...payload } : null);
+      setScreen('home');
+    }
   }
 
-  const shops = data.shops.filter((s) => s.name.toLowerCase().includes(query.toLowerCase()));
+  async function toggleShop(shop) {
+    await perform(`/shops/${shop.id}/visibility`, 'PATCH', { isActive: !shop.isActive });
+  }
+
+  async function removeShop(shop) {
+    if (window.confirm(`Delete ${shop.name}? This cannot be undone.`)) {
+      await perform(`/shops/${shop.id}`, 'DELETE');
+      setSelected(null);
+      setScreen('home');
+    }
+  }
+
+  async function moderateReview(review, status) {
+    await perform(`/reviews/${review.id}`, 'PATCH', { status });
+  }
+
+  async function deleteReview(review) {
+    if (window.confirm('Remove this review permanently?')) {
+      await perform(`/reviews/${review.id}`, 'DELETE');
+    }
+  }
+
+  function back() {
+    if (screen === 'edit') setScreen(selected ? 'selection' : 'home');
+    else if (screen === 'selection') setScreen('navigation');
+    else if (screen === 'navigation' || screen === 'results') setScreen('home');
+    else setScreen('home');
+  }
+
+  const pendingCount = reviews.filter((review) => review.status !== 'published').length;
 
   return (
-    <div className="flex h-full flex-col bg-slate-50 text-gray-900">
-      <main className="flex-1 space-y-3 overflow-y-auto p-5">
-        <h1 className="text-xl font-bold">{tab}</h1>
-        {alert}
-        {tab === 'Shops' && (
-          <>
-            <input className={INPUT} aria-label="Search shops" placeholder="Search shops" value={query}
-              onChange={(e) => setQuery(e.target.value)} />
-            <button className={`${PRIMARY} w-full`} onClick={() => setForm(EMPTY)}>Add shop</button>
-            {shops.map((s) => (
-              <article key={s.id} className={CARD}>
-                <div className="flex gap-3">
-                  {s.image && <img src={s.image} alt="" className="h-16 w-16 rounded-xl object-cover" />}
-                  <div>
-                    <h2 className="font-semibold">{s.name}</h2>
-                    <p className="text-sm text-gray-500">★ {s.rating}, from ₱{s.price}</p>
-                    <p className="text-xs text-gray-500">{s.isActive ? 'Published' : 'Hidden'}</p>
-                  </div>
-                </div>
-                <div className="mt-2 flex justify-end gap-2">
-                  <button className={SOFT} onClick={() => setForm(s)}>Edit</button>
-                  <button className={SOFT} onClick={() => run(`/shops/${s.id}/visibility`, 'PATCH', { isActive: !s.isActive })}>
-                    {s.isActive ? 'Hide' : 'Show'}
-                  </button>
-                  <button className={DANGER} onClick={() => window.confirm(`Delete ${s.name}? This can’t be undone.`) && run(`/shops/${s.id}`, 'DELETE')}>Delete</button>
-                </div>
-              </article>
-            ))}
-          </>
-        )}
-        {tab === 'Reviews' && !data.reviews.length && <p className="text-sm text-gray-500">No reviews yet.</p>}
-        {tab === 'Reviews' && data.reviews.map((r) => (
-          <article key={r.id} className={CARD}>
-            <h2 className="font-semibold">{r.authorName} on {r.shopName}</h2>
-            <p className="text-sm text-amber-500">{'★'.repeat(r.rating)}</p>
-            <p className="text-sm text-gray-600">{r.comment}</p>
-            <div className="mt-2 flex justify-end gap-2">
-              <button className={SOFT} onClick={() => run(`/reviews/${r.id}`, 'PATCH', { status: r.status === 'published' ? 'pending' : 'published' })}>
-                {r.status === 'published' ? 'Unpublish' : 'Approve'}
-              </button>
-              <button className={DANGER} onClick={() => window.confirm('Remove this review?') && run(`/reviews/${r.id}`, 'DELETE')}>Remove</button>
+    <main className="admin-shell">
+      {screen === 'home' && (
+        <>
+          <header className="admin-header">
+            <div className="admin-brand"><span className="admin-brand-icon"><WashingMachine size={20} /></span>
+              <div><strong>Find My Laundry</strong><small>Naga City · Admin</small></div>
             </div>
-          </article>
-        ))}
-      </main>
-      <nav className="flex gap-2 border-t border-gray-200 bg-white p-3">
-        {['Shops', 'Reviews'].map((name) => (
-          <button key={name} className={`${tab === name ? SOFT : BUTTON} flex-1`} onClick={() => setTab(name)}>{name}</button>
-        ))}
-        <button className={BUTTON} onClick={() => logoutAccount().then(() => window.location.replace('/login')).catch((e) => setError(e.message))}>Log out</button>
-      </nav>
-    </div>
+            <button className="admin-icon-button" aria-label="Notifications" onClick={() => setScreen('reviews')}>
+              <Bell size={19} />{pendingCount > 0 && <i />}
+            </button>
+          </header>
+          <section className="admin-home-content">
+            <h1>Manage laundry shops</h1>
+            <p className="admin-subtitle">Keep shop information and listings up to date.</p>
+            <button className="admin-search" onClick={() => { setQuery(''); setScreen('results'); }}>
+              <Search size={18} /><span>Search shops to manage...</span><Filter size={18} />
+            </button>
+            <div className="admin-stats">
+              <div><strong>{shops.length}</strong><span>Total shops</span></div>
+              <div><strong>{shops.filter((s) => s.isActive).length}</strong><span>Published</span></div>
+              <div><strong>{pendingCount}</strong><span>Pending reviews</span></div>
+            </div>
+            <div className="admin-section-heading"><h2>Shop locations</h2>
+              <button onClick={() => setScreen('navigation')}>View map <ChevronRight size={15} /></button>
+            </div>
+            <div className="admin-shop-list">
+              {shops.slice(0, 4).map((shop) => <ShopRow key={shop.id} shop={shop}
+                onOpen={() => { setSelected(shop); setScreen('selection'); }}
+                onEdit={() => openEditor(shop)} onToggle={() => toggleShop(shop)} />)}
+              {!shops.length && <EmptyState text="No shops have been added yet." />}
+            </div>
+            <button className="admin-primary-button admin-add-button" onClick={() => openEditor()}>
+              <Plus size={18} /> Add shop
+            </button>
+            <button className="admin-secondary-button" onClick={() => setScreen('reviews')}>
+              Manage customer reviews {pendingCount > 0 && <span className="admin-count">{pendingCount}</span>}
+            </button>
+          </section>
+          <AdminFooter active="home" onNavigate={setScreen} />
+        </>
+      )}
+
+      {screen === 'results' && (
+        <>
+          <SubHeader title="Search shops" onBack={back} />
+          <section className="admin-page-content">
+            <label className="admin-search admin-search-input"><Search size={18} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search laundry shops" autoFocus />
+              {query && <button onClick={() => setQuery('')} aria-label="Clear search"><X size={16} /></button>}
+            </label>
+            <div className="admin-filter-row">
+              {['All', 'Published', 'Hidden', 'Full-Service'].map((item) =>
+                <button key={item} className={filter === item ? 'active' : ''} onClick={() => setFilter(item)}>{item}</button>)}
+            </div>
+            <div className="admin-section-heading"><h2>Manage {visibleShops.length} shops</h2>
+              <button onClick={() => openEditor()}><Plus size={15} /> Add shop</button>
+            </div>
+            <div className="admin-shop-list">
+              {visibleShops.map((shop) => <ShopRow key={shop.id} shop={shop}
+                onOpen={() => { setSelected(shop); setScreen('selection'); }}
+                onEdit={() => openEditor(shop)} onToggle={() => toggleShop(shop)} />)}
+              {!visibleShops.length && <EmptyState text="No shops match your search." />}
+            </div>
+          </section>
+          <AdminFooter active="shops" onNavigate={setScreen} />
+        </>
+      )}
+
+      {screen === 'navigation' && (
+        <section className="admin-map-screen">
+          <div className="admin-map-canvas">
+            <MapBackdrop />
+            <div className="admin-map-search"><button onClick={back}><ArrowLeft size={19} /></button>
+              <label><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search shop pins" /></label>
+            </div>
+            <div className="admin-map-hint">Tap a pin to edit it</div>
+            {shops.filter((s) => s.latitude != null && s.longitude != null).map((shop, index) =>
+              <button key={shop.id} className={`admin-map-pin pin-${index % 5}`}
+                style={{ left: `${15 + (index * 19) % 70}%`, top: `${27 + (index * 23) % 48}%` }}
+                onClick={() => { setSelected(shop); setScreen('selection'); }} aria-label={shop.name}>
+                <MapPin size={27} fill="currentColor" /><span>₱{shop.price}/kg</span>
+              </button>)}
+            <div className="admin-map-zoom"><button aria-label="Zoom in"><ZoomIn size={20} /></button>
+              <button aria-label="Zoom out"><ZoomOut size={20} /></button></div>
+            <button className="admin-map-add" onClick={() => openEditor()}><Plus size={17} /> Add shop pin</button>
+          </div>
+        </section>
+      )}
+
+      {screen === 'selection' && selected && (
+        <section className="admin-map-screen">
+          <div className="admin-map-canvas">
+            <MapBackdrop />
+            <div className="admin-map-search"><button onClick={back}><ArrowLeft size={19} /></button>
+              <label><Search size={16} /><input placeholder="Search shop pins" /></label></div>
+            <div className="admin-map-selected-pin"><MapPin size={38} fill="currentColor" /><span>₱{selected.price}/kg</span></div>
+            <div className="admin-selection-sheet">
+              <div className="admin-sheet-handle" />
+              <div className="admin-selection-title"><div><h2>{selected.name}</h2>
+                <p>{selected.address || 'Naga City, Camarines Sur'}</p></div>
+                <span className={selected.isActive ? 'status-live' : 'status-hidden'}>{selected.isActive ? '● Live' : '● Hidden'}</span>
+              </div>
+              <p className="admin-selection-price">₱{selected.price}<small> / kg</small></p>
+              <div className="admin-selection-actions">
+                <button className="admin-primary-button" onClick={() => openEditor(selected)}><Edit3 size={16} /> Edit shop</button>
+                <button className="admin-secondary-button" onClick={() => openEditor(selected)}><MapPinned size={16} /> Move pin</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {screen === 'edit' && draft && (
+        <>
+          <SubHeader title={draft.id ? 'Edit Shop' : 'Add Shop'} onBack={back} />
+          <form className="admin-edit-form" onSubmit={saveShop}>
+            <div className="admin-photo-preview">
+              {draft.image ? <img src={draft.image} alt="Shop preview" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> :
+                <div><WashingMachine size={38} /><span>Shop photo</span></div>}
+              <label className="admin-photo-link">Change photo<input value={draft.image} onChange={(e) => setDraft({ ...draft, image: e.target.value })} placeholder="Paste photo URL" /></label>
+            </div>
+            <label>Shop name<input required maxLength="150" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
+            <label>Address<input value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} /></label>
+            <label>Description<textarea rows="3" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></label>
+            <div className="admin-form-grid">
+              <label>Starting price (₱)<input type="number" min="0" step="0.01" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></label>
+              <label>Distance (km)<input type="number" min="0" step="0.01" value={draft.distance} onChange={(e) => setDraft({ ...draft, distance: e.target.value })} /></label>
+            </div>
+            <label>Open until<input value={draft.openUntil} onChange={(e) => setDraft({ ...draft, openUntil: e.target.value })} /></label>
+            <div className="admin-form-section"><strong>Services & Pricing</strong>
+              <div className="admin-service-options">{SERVICES.map((service) =>
+                <button type="button" key={service} className={draft.services.includes(service) ? 'selected' : ''}
+                  onClick={() => setDraft({ ...draft, services: draft.services.includes(service)
+                    ? draft.services.filter((s) => s !== service) : [...draft.services, service] })}>
+                  {draft.services.includes(service) && <Check size={14} />}{service}</button>)}</div>
+            </div>
+            <div className="admin-form-section"><strong>Map pin location</strong>
+              <div className="admin-form-grid">
+                <label>Latitude<input type="number" step="any" value={draft.latitude} onChange={(e) => setDraft({ ...draft, latitude: e.target.value })} /></label>
+                <label>Longitude<input type="number" step="any" value={draft.longitude} onChange={(e) => setDraft({ ...draft, longitude: e.target.value })} /></label>
+              </div>
+              <small>Enter the shop's map coordinates to place its pin.</small>
+            </div>
+            <div className="admin-edit-actions">
+              {draft.id && <button type="button" className="admin-danger-button" onClick={() => removeShop(draft)}>Delete shop</button>}
+              <button type="submit" className="admin-primary-button" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button>
+            </div>
+          </form>
+        </>
+      )}
+
+      {screen === 'reviews' && (
+        <>
+          <SubHeader title="Manage Reviews" onBack={back} />
+          <section className="admin-page-content">
+            <p className="admin-subtitle">Review customer feedback before it appears publicly.</p>
+            <div className="admin-review-summary"><strong>{pendingCount}</strong><span>Pending approval</span></div>
+            <div className="admin-review-list">
+              {reviews.map((review) => <article className="admin-review-card" key={review.id}>
+                <div className="admin-review-top"><div><strong>{review.authorName}</strong><small>{review.shopName}</small></div>
+                  <span className={review.status === 'published' ? 'review-published' : 'review-pending'}>
+                    {review.status === 'published' ? 'Published' : 'Pending'}</span></div>
+                <div className="admin-stars">{'★'.repeat(Number(review.rating) || 0)}<span> {review.rating}.0</span></div>
+                <p>{review.comment}</p>
+                <div className="admin-review-actions">
+                  <button className="admin-secondary-button" onClick={() => moderateReview(review, review.status === 'published' ? 'pending' : 'published')}>
+                    {review.status === 'published' ? <><EyeOff size={15} /> Unpublish</> : <><Check size={15} /> Approve</>}</button>
+                  <button className="admin-danger-button" onClick={() => deleteReview(review)}><Trash2 size={15} /> Remove</button>
+                </div>
+              </article>)}
+              {!reviews.length && <EmptyState text="No customer reviews yet." />}
+            </div>
+          </section>
+        </>
+      )}
+
+      {(error || notice) && <div className={error ? 'admin-toast error' : 'admin-toast'} role="status">
+        <span>{error || notice}</span><button onClick={() => { setError(''); setNotice(''); }}><X size={15} /></button></div>}
+    </main>
   );
+}
+
+function SubHeader({ title, onBack }) {
+  return <header className="admin-subheader"><button onClick={onBack} aria-label="Go back"><ArrowLeft size={20} /></button><h1>{title}</h1></header>;
+}
+
+function ShopRow({ shop, onOpen, onEdit, onToggle }) {
+  return <article className="admin-shop-card">
+    <button className="admin-shop-main" onClick={onOpen}>
+      {shop.image ? <img src={shop.image} alt="" /> : <div className="admin-shop-placeholder"><WashingMachine size={24} /></div>}
+      <span className="admin-shop-info"><strong>{shop.name}</strong><small>{(shop.services || []).join(' · ') || 'Laundry services'}</small>
+        <small className="admin-shop-meta"><Star size={12} fill="currentColor" /> {shop.rating || 'New'} · ₱{shop.price}/load</small></span>
+    </button>
+    <div className="admin-shop-controls"><span className={shop.isActive ? 'status-live' : 'status-hidden'}>{shop.isActive ? 'Published' : 'Hidden'}</span>
+      <button onClick={onEdit}>Edit</button><button onClick={onToggle}>{shop.isActive ? 'Hide' : 'Show'}</button></div>
+  </article>;
+}
+
+function AdminFooter({ active, onNavigate }) {
+  return <nav className="admin-footer">
+    <button className={active === 'home' ? 'active' : ''} onClick={() => onNavigate('home')}><WashingMachine size={19} />Home</button>
+    <button className={active === 'shops' ? 'active' : ''} onClick={() => onNavigate('results')}><Search size={19} />Shops</button>
+    <button onClick={() => onNavigate('navigation')}><MapPin size={19} />Map</button>
+    <button onClick={() => onNavigate('reviews')}><Star size={19} />Reviews</button>
+    <button onClick={() => logoutAccount().then(() => window.location.replace('/login')).catch(() => {})}><ArrowLeft size={19} />Log out</button>
+  </nav>;
+}
+
+function EmptyState({ text }) {
+  return <div className="admin-empty"><CirclePlus size={25} /><p>{text}</p></div>;
+}
+
+function MapBackdrop() {
+  return <div className="admin-map-backdrop" aria-hidden="true">
+    <div className="map-road road-one" /><div className="map-road road-two" />
+    <div className="map-road road-three" /><div className="map-road road-four" />
+    <div className="map-park park-one" /><div className="map-park park-two" />
+    <span className="map-label label-one">NAGA CITY</span><span className="map-label label-two">CENTRO</span>
+    <span className="map-label label-three">BICOL</span>
+  </div>;
 }
