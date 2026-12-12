@@ -7,6 +7,20 @@ import MapControls from "./MapControls";
 import { createLaundryIcon } from "./navigationFunctions";
 import { getLaundryShops } from "../../services/api";
 
+function parseCoordinate(value, min, max) {
+    if (value == null || String(value).trim() === "") {
+        return null;
+    }
+
+    const number = Number(value);
+
+    if (!Number.isFinite(number) || number < min || number > max) {
+        return null;
+    }
+
+    return number;
+}
+
 function Navigation() {
     const [selectedShop, setSelectedShop] = useState(null);
     const [shops, setShops] = useState([]);
@@ -27,8 +41,8 @@ function Navigation() {
                 if (isMounted) {
                     setShops(data.shops.map((shop) => ({
                         ...shop,
-                        latitude: shop.latitude == null ? null : Number(shop.latitude),
-                        longitude: shop.longitude == null ? null : Number(shop.longitude),
+                        latitude: parseCoordinate(shop.latitude, -90, 90),
+                        longitude: parseCoordinate(shop.longitude, -180, 180),
                         services: Array.isArray(shop.services) ? shop.services : [],
                     })));
                 }

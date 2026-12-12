@@ -27,8 +27,8 @@ function toShopDto(row) {
     openUntil: row.open_until,
     image: row.image_url,
     address: row.address,
-    latitude: row.latitude === null ? null : Number(row.latitude),
-    longitude: row.longitude === null ? null : Number(row.longitude),
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
     description: row.description,
   };
 }
