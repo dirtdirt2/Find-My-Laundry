@@ -3,8 +3,8 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import authRoutes from './routes/auth.routes.js';
-import shopRoutes from './routes/shops.routes.js';
-import { checkDatabaseConnection } from './db/pool.js';
+import { createShopRouter } from './routes/shops.routes.js';
+import { checkDatabaseConnection, pool } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 
 const app = express();
@@ -57,7 +57,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api', apiLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api/shops', shopRoutes);
+app.use('/api/shops', createShopRouter(pool));
 app.use(notFoundHandler);
 app.use(errorHandler);
 
