@@ -91,3 +91,8 @@ export function updateProfile(profile) {
     }),
   });
 }
+
+// Admin API
+export function adminRequest(path, method = 'GET', body) {
+  return request(`/admin${path}`, { method, ...(body && { body: JSON.stringify(body) }) });
+}

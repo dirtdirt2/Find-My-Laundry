@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 
 import authRoutes from './routes/auth.routes.js';
+import { createAdminRouter } from './routes/admin.routes.js';
 import { createProfileRouter } from './routes/profile.routes.js';
 import { createShopRouter } from './routes/shops.routes.js';
 
@@ -75,6 +76,7 @@ app.use('/api/auth', authLimiter, authRoutes);
 
 app.use('/api/profile', createProfileRouter({ pool, requireAuth }));
 
+app.use('/api/admin', createAdminRouter(pool));
 app.use('/api/shops', createShopRouter(pool));
 
 app.use(notFoundHandler);

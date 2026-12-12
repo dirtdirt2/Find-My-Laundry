@@ -2,6 +2,7 @@ import HomePage from './pages/home-page/HomePage.jsx';
 import RegisterPage from './pages/register-page/RegisterPage.jsx';
 import ProfilePage from './pages/profile-page/ProfilePage.jsx';
 import LoginPage from './pages/login-page/LoginPage.jsx';
+import AdminPage from './pages/admin-page/AdminPage.jsx';
 
 export default function App() {
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -9,6 +10,7 @@ export default function App() {
     '/login': LoginPage,
     '/register': RegisterPage,
     '/profile': ProfilePage,
+    '/admin': AdminPage,
   };
   const ActivePage = pages[currentPath] || HomePage;
 
