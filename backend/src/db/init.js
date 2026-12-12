@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pool } from './pool.js';
+import { runMigrations } from './migration-runner.js';
 
 const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const schemaPath = resolve(backendRoot, 'database/schema.sql');
@@ -28,5 +29,7 @@ export async function initializeDatabase() {
     connection.release();
   }
 
-  console.info('[database] MySQL schema ready and sample shops seeded if missing.');
+  await runMigrations(pool);
+
+  console.info('[database] MySQL schema and migrations ready; sample shops seeded if missing.');
 }
