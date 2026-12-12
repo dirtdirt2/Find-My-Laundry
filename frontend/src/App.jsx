@@ -1,13 +1,18 @@
+
 import HomePage from './pages/home-page/HomePage.jsx';
 import RegisterPage from './pages/register-page/RegisterPage.jsx';
 import ProfilePage from './pages/profile-page/ProfilePage.jsx';
+import NavigationPage from './pages/Navigation/Navigation.jsx';
 
 export default function App() {
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+
   const pages = {
     '/register': RegisterPage,
     '/profile': ProfilePage,
+    '/navigation': NavigationPage,
   };
+
   const ActivePage = pages[currentPath] || HomePage;
 
   return (

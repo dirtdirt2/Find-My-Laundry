@@ -27,6 +27,8 @@ function toShopDto(row) {
     openUntil: row.open_until,
     image: row.image_url,
     address: row.address,
+    latitude: row.latitude === null ? null : Number(row.latitude),
+    longitude: row.longitude === null ? null : Number(row.longitude),
     description: row.description,
   };
 }
@@ -35,7 +37,7 @@ router.get('/', async (_req, res, next) => {
   try {
     const [rows] = await pool.execute(`
       SELECT id, name, rating, services, price, distance,
-        open_until, image_url, address, description
+        open_until, image_url, address, latitude, longitude, description
       FROM laundry_shops
       WHERE is_active = 1
       ORDER BY id ASC
@@ -55,7 +57,7 @@ router.get('/:id', async (req, res, next) => {
   try {
     const [rows] = await pool.execute(`
       SELECT id, name, rating, services, price, distance,
-        open_until, image_url, address, description
+        open_until, image_url, address, latitude, longitude, description
       FROM laundry_shops
       WHERE id = ? AND is_active = 1
       LIMIT 1
