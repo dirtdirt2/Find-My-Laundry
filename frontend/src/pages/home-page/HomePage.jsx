@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Bell, Search, SlidersHorizontal, UserRound } from 'lucide-react';
+import { MapPin, Bell, Search, SlidersHorizontal, UserRound, ClipboardList } from 'lucide-react';
 import LaundryCard from '../../components/LaundryCard';
 import { getLaundryShops } from '../../services/api.js';
 import {
@@ -44,7 +44,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex flex-col h-full bg-neutral-600 text-slate-800 font-sans">
+    <div className="flex min-h-screen flex-col bg-neutral-600 text-slate-800 font-sans">
       {/* Scrollable Container matching Figma background */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
         {/* Top Location Bar */}
@@ -54,6 +54,14 @@ export default function HomePage() {
             <span className="font-bold text-sm text-slate-900">Naga City</span>
           </div>
           <div className="flex items-center gap-3">
+            <a
+              href="/orders"
+              aria-label="View my laundry status"
+              title="My Laundry Status"
+              className="text-slate-700 hover:text-sky-600 transition-colors"
+            >
+              <ClipboardList className="w-5 h-5" />
+            </a>
             <a
               href="/profile"
               aria-label="Open profile"
