@@ -450,3 +450,75 @@
     font-size: 17px;
     color: #8C8C8C;
 }
+
+
+/* Location Error */
+.locationErrorCard {
+    width: 100%;
+    max-width: 300px;
+    box-sizing: border-box;
+    padding: 26px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+
+    background: #FFFFFF;
+    border-radius: 20px;
+    border: 1px solid #E5E7EB;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10);
+
+    font-family: "DM Sans", sans-serif;
+}
+
+.locationErrorIcon {
+    width: 54px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: #E0F2FE;
+    border-radius: 50%;
+    color: #0369A1;
+}
+
+.locationErrorCard h2 {
+    margin: 2px 0 0;
+    color: #242424;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.locationErrorCard p {
+    margin: 0;
+    color: #747474;
+    font-size: 12px;
+    line-height: 1.6;
+    text-align: center;
+}
+
+.locationRetryButton {
+    width: 100%;
+    height: 42px;
+    margin-top: 5px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+
+    border: none;
+    border-radius: 10px;
+    background: #0369A1;
+    color: #FFFFFF;
+
+    font-family: "Hammersmith One", sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.locationRetryButton:hover {
+    background: #075985;
+}

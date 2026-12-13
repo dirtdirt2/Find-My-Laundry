@@ -1,5 +1,5 @@
 import { MapContainer, TileLayer, Marker } from "react-leaflet";
-import { ChevronLeft, Search, X } from "lucide-react";
+import { ChevronLeft, Search, X, MapPin } from "lucide-react";
 import { useState, useEffect } from "react";
 import "leaflet/dist/leaflet.css";
 import "./Navigation.css";
@@ -164,37 +164,60 @@ function Navigation() {
                     zoomControl={false}
                     style={{ height: "100%", width: "100%" }}
                 >
-                <TileLayer
-                    attribution='&copy; OpenStreetMap contributors'
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
+                    <TileLayer
+                        attribution='&copy; OpenStreetMap contributors'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
 
-                {mappedShops.map((shop) => (
-                    <Marker
-                        key={shop.id}
-                        position={[shop.latitude, shop.longitude]}
-                        icon={createLaundryIcon(shop.price)}
-                        eventHandlers={{
-                            click: () => setSelectedShop(shop),
+                    {mappedShops.map((shop) => (
+                        <Marker
+                            key={shop.id}
+                            position={[shop.latitude, shop.longitude]}
+                            icon={createLaundryIcon(shop.price)}
+                            eventHandlers={{
+                                click: () => setSelectedShop(shop),
+                            }}
+                        />
+                    ))}
+
+                    <MapControls
+                        onLocationChange={(latitude, longitude) => {
+                            setUserLocation({ latitude, longitude });
+                            setLocationStatus("ready");
+                            setLocationError("");
+                            setLoading(true);
                         }}
                     />
-                ))}
-
-                <MapControls
-                    onLocationChange={(latitude, longitude) => {
-                        setUserLocation({ latitude, longitude });
-                        setLocationStatus("ready");
-                        setLocationError("");
-                        setLoading(true);
-                    }}
-                />
                 </MapContainer>
             ) : (
+
                 <div className="navigationLocationPlaceholder" aria-live="polite">
-                    {locationStatus === "locating"
-                        ? "Finding your current location..."
-                        : "Location is required to discover nearby laundry shops."}
+                    {locationStatus === "locating" ? (
+                        <p>Finding your current location...</p>
+                    ) : (
+                        <div className="locationErrorCard">
+                            <div className="locationErrorIcon">
+                                <MapPin size={24} strokeWidth={1.8} />
+                            </div>
+
+                            <h2>Location access needed</h2>
+
+                            <p>
+                                {locationError || "Allow location access to discover nearby laundry shops."}
+                            </p>
+
+                            <button
+                                type="button"
+                                className="locationRetryButton"
+                                onClick={() => window.location.reload()}
+                            >
+                                <MapPin size={16} />
+                                Try Again
+                            </button>
+                        </div>
+                    )}
                 </div>
+
             )}
 
             {(loading || error || locationError || (!loading && !error && searchTerm && filteredShops.length === 0)) && (
@@ -235,8 +258,8 @@ function Navigation() {
                                     : `${visibleSelectedShop.distance} km away`}
                                 {" · "}
                                 {visibleSelectedShop.openUntil
-                                    ? `Open: ${visibleSelectedShop.openUntil}`
-                                    : "Hours unavailable"}
+                                    ? `Opening hours: ${visibleSelectedShop.openUntil}`
+                                    : "Opening hours unavailable"}
                             </p>
 
                             <p className="shopServices">
@@ -247,8 +270,9 @@ function Navigation() {
                         </div>
 
                         <span className="shopStatus">
-                            <span className="statusDot"></span>
-                            {visibleSelectedShop.openUntil || "Hours unavailable"}
+                            {visibleSelectedShop.openUntil
+                                ? `Hours: ${visibleSelectedShop.openUntil}`
+                                : "Hours unavailable"}
                         </span>
                     </div>
 
@@ -274,14 +298,26 @@ function Navigation() {
                             : <span>General laundry</span>}
                     </div>
 
-                    <button className="shopDetailsButton">
+                    <button
+                        className="shopDetailsButton"
+                        type="button"
+                        disabled
+                        title="Shop details will be available soon"
+                    >
                         Shop details
                     </button>
                 </div>
             )}
 
             <div className="topControls">
-                <button className="backButton" type="button" aria-label="Back">
+                <button
+                    className="backButton"
+                    type="button"
+                    aria-label="Back to home"
+                    onClick={() => {
+                        window.location.href = "/";
+                    }}
+                >
                     <ChevronLeft size={22} strokeWidth={2} />
                 </button>
 
