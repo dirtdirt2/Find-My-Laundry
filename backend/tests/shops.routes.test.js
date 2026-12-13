@@ -221,23 +221,54 @@ test('GET /api/shops/discover parses node, way, and relation centers', async (t)
         {
           type: 'node',
           id: 101,
-          lat: 13.700195,
-          lon: 123.486206,
-          tags: { name: 'Goa Laundry', amenity: 'laundry', opening_hours: 'Mo-Su 08:00-20:00' },
+          lat: 13.625848282,
+          lon: 123.177001886,
+          tags: {
+          name: 'Naga Laundry',
+          amenity: 'laundry',
+          opening_hours: 'Mo-Su 08:00-20:00',
+          },
         },
         {
           type: 'way',
           id: 202,
-          center: { lat: 13.701, lon: 123.487 },
-          tags: { name: 'Quick Wash', shop: 'laundry', self_service: 'yes' },
+          center: { lat: 13.625848282, lon: 123.177001886 },
+          tags: {
+          name: 'Quick Wash',
+          shop: 'laundry',
+          self_service: 'yes',
+          },
         },
         {
           type: 'relation',
           id: 303,
-          center: { lat: 13.702, lon: 123.488 },
-          tags: { name: 'Clean & Dry', shop: 'dry_cleaning' },
+          center: { lat: 13.625848282, lon: 123.177001886 },
+          tags: {
+          name: 'Clean & Dry',
+          shop: 'dry_cleaning',
+          },
         },
-      ],
+        {
+          type: 'node',
+          id: 505,
+          lat: 13.624365570000068,
+          lon: 123.18488248100006,
+          tags: {
+              name: 'Boundary Laundry',
+              amenity: 'laundry',
+          },
+        },
+        {
+          type: 'node',
+          id: 404,
+          lat: 13.700195,
+          lon: 123.486206,
+          tags: {
+          name: 'Goa Laundry',
+          amenity: 'laundry',
+          },
+        },
+        ],
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
@@ -254,17 +285,51 @@ test('GET /api/shops/discover parses node, way, and relation centers', async (t)
   t.after(() => server.close());
 
   const response = await getJson(
-    `${server.baseUrl}/discover?lat=13.700195&lon=123.486206&radius=25000`
+    `${server.baseUrl}/discover?lat=13.625848282&lon=123.177001886&radius=25000`
   );
   const data = await response.json();
 
   assert.equal(response.status, 200);
-  assert.equal(data.shops.length, 3);
+  assert.equal(data.shops.length, 4);
   assert.equal(data.shops[0].id, 'osm-node-101');
   assert.deepEqual(data.shops[1].services, ['Self-Service', 'Laundry']);
   assert.deepEqual(data.shops[2].services, ['Dry Cleaning']);
   assert.match(overpassQuery, /nwr/);
   assert.match(overpassQuery, /out center tags/);
+  // Ensure the Overpass bounding-box syntax has no duplicated parentheses.
+  assert.doesNotMatch(overpassQuery, /\(\(/);
+  assert.doesNotMatch(overpassQuery, /\)\)/);
+
+  // Overpass should search within Naga City's bounding box.
+  assert.match(overpassQuery, /13\.602722035000056/);
+  assert.match(overpassQuery, /123\.17385241300008/);
+  assert.match(overpassQuery, /13\.674360222000074/);
+  assert.match(overpassQuery, /123\.3764742400001/);
+
+  // Shops outside Naga City must not be returned.
+  assert.equal(
+    data.shops.some((shop) => shop.id === 'osm-node-404'),
+    false
+  );
+
+  // Shops exactly on Naga City's boundary should be accepted.
+  assert.equal(
+    data.shops.some((shop) => shop.id === 'osm-node-505'),
+    true
+  );
+
+  // A smaller radius should exclude shops farther than 500 meters.
+  const nearbyResponse = await getJson(
+  `${server.baseUrl}/discover?lat=13.625848282&lon=123.177001886&radius=500`
+  );
+  const nearbyData = await nearbyResponse.json();
+
+  assert.equal(nearbyResponse.status, 200);
+  assert.equal(nearbyData.shops.length, 3);
+  assert.equal(
+  nearbyData.shops.some((shop) => shop.id === 'osm-node-505'),
+  false
+  );
 });
 
 test('GET /api/shops returns a safe error when the database fails', async (t) => {

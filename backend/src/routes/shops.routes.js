@@ -1,4 +1,8 @@
 import { Router } from 'express';
+import {
+  isInsideNagaCity,
+  NAGA_CITY_BOUNDS,
+} from '../utils/naga-city-boundary.js';
 
 function parseServices(value) {
   if (Array.isArray(value)) return value;
@@ -58,17 +62,19 @@ export function createShopRouter(shopPool) {
         error: "A valid latitude, longitude, and radius are required.",
       });
     }
-    const around = `around:${radius},${latitude},${longitude}`;
+    const cityBounds =
+      `(${NAGA_CITY_BOUNDS.south},${NAGA_CITY_BOUNDS.west},` +
+      `${NAGA_CITY_BOUNDS.north},${NAGA_CITY_BOUNDS.east})`;
     const query = `[out:json][timeout:30];
 (
-  nwr["amenity"="laundry"](${around});
-  nwr["shop"="laundry"](${around});
-  nwr["shop"="dry_cleaning"](${around});
-  nwr["craft"="laundry"](${around});
-  nwr["craft"="dry_cleaning"](${around});
-  nwr["laundry"="yes"](${around});
-  nwr["name"~"laundry",i](${around});
-  nwr["name"~"laundromat",i](${around});
+  nwr["amenity"="laundry"]${cityBounds};
+  nwr["shop"="laundry"]${cityBounds};
+  nwr["shop"="dry_cleaning"]${cityBounds};
+  nwr["craft"="laundry"]${cityBounds};
+  nwr["craft"="dry_cleaning"]${cityBounds};
+  nwr["laundry"="yes"]${cityBounds};
+  nwr["name"~"laundry",i]${cityBounds};
+  nwr["name"~"laundromat",i]${cityBounds};
 );
 out center tags;`;
 
@@ -204,6 +210,13 @@ out center tags;`;
         .filter((shop) =>
           Number.isFinite(shop.latitude) &&
           Number.isFinite(shop.longitude)
+        )
+        .filter((shop) =>
+          isInsideNagaCity(shop.latitude, shop.longitude)
+        )
+        .filter((shop) =>
+          shop.distance !== null &&
+          shop.distance <= radius / 1000
         )
         .filter((shop, index, all) =>
           all.findIndex((candidate) =>
