@@ -4,7 +4,6 @@ import LaundryCard from '../../components/LaundryCard';
 import { getLaundryShops } from '../../services/api.js';
 import {
   LAUNDRY_CATEGORIES,
-  MOCK_LAUNDRY_SHOPS,
   filterLaundryShops,
 } from './HomePage.js';
 import './HomePage.css';
@@ -12,25 +11,25 @@ import './HomePage.css';
 export default function HomePage() {
   const [activeChip, setActiveChip] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [shops, setShops] = useState(MOCK_LAUNDRY_SHOPS);
+  const [shops, setShops] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    console.log("[HomePage] Component mounted");
-    console.log("[HomePage] Fetching laundry shops...");
-
-
     let isActive = true;
 
     getLaundryShops()
       .then((response) => {
-        if (isActive && Array.isArray(response.shops)) {
-          setShops(response.shops);
+        if (!Array.isArray(response.shops)) {
+          throw new Error('The backend returned an invalid laundry shop list.');
         }
+        if (isActive) setShops(response.shops);
       })
-      .catch((error) => {
-        // Preserve the existing sample data so the Home Page remains usable
-        // while the local API or cloud database is unavailable.
-        console.warn('[HomePage] Showing sample shops because the API is unavailable:', error.message);
+      .catch((requestError) => {
+        if (isActive) setError(requestError.message);
+      })
+      .finally(() => {
+        if (isActive) setIsLoading(false);
       });
 
     return () => {
@@ -109,7 +108,15 @@ export default function HomePage() {
 
         {/* Shop List */}
         <div className="space-y-4 pb-4">
-          {filteredShops.length > 0 ? (
+          {isLoading ? (
+            <p className="py-8 text-center text-sm text-slate-500" role="status">
+              Loading laundry shops...
+            </p>
+          ) : error ? (
+            <p className="rounded-2xl bg-white py-8 text-center text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          ) : filteredShops.length > 0 ? (
             filteredShops.map((shop) => (
               <LaundryCard key={shop.id} shop={shop} />
             ))

@@ -8,7 +8,7 @@ Express 5 + MySQL 8 backend. See [`../BACKEND-MYSQL-QUICK-START.md`](../BACKEND-
 backend/
 ├── database/
 │   ├── migrations/
-│   │   └── 001_laundry_shop_details.sql
+│   │   └── 002_add_laundry_shop_details.js
 │   └── schema.sql
 ├── scripts/
 │   └── init-db.js

@@ -36,6 +36,10 @@ export function getLaundryShops() {
   return request('/shops');
 }
 
+export function getLaundryShop(id) {
+  return request(`/shops/${encodeURIComponent(id)}`);
+}
+
 // Registration and email verification API
 export function registerAccount(values) {
   return request('/auth/register', {
