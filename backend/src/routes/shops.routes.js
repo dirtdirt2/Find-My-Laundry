@@ -37,6 +37,184 @@ export function createShopRouter(shopPool) {
 
   const router = Router();
 
+
+  router.get('/discover', async (req, res, next) => {
+    const latitude = req.query.lat == null ? NaN : Number(req.query.lat);
+    const longitude = req.query.lon == null ? NaN : Number(req.query.lon);
+    const radius = req.query.radius == null ? 25000 : Number(req.query.radius);
+
+    if (
+      !Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isFinite(radius) ||
+      radius < 500 ||
+      radius > 100000
+    ) {
+      return res.status(400).json({
+        error: "A valid latitude, longitude, and radius are required.",
+      });
+    }
+    const around = `around:${radius},${latitude},${longitude}`;
+    const query = `[out:json][timeout:30];
+(
+  nwr["amenity"="laundry"](${around});
+  nwr["shop"="laundry"](${around});
+  nwr["shop"="dry_cleaning"](${around});
+  nwr["craft"="laundry"](${around});
+  nwr["craft"="dry_cleaning"](${around});
+  nwr["laundry"="yes"](${around});
+  nwr["name"~"laundry",i](${around});
+  nwr["name"~"laundromat",i](${around});
+);
+out center tags;`;
+
+    try {
+      const apiKey = process.env.OVERPASS_API_KEY;
+
+      const endpoints = [
+        ...(apiKey
+          ? [`https://api.overpass.ch/v1/${encodeURIComponent(apiKey)}/interpreter`]
+          : []),
+        'https://overpass.kumi.systems/api/interpreter',
+      ];
+      let data = null;
+      let lastError = null;
+
+      for (const endpoint of endpoints) {
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'User-Agent': 'FindMyLaundry/1.0',
+            },
+            body: new URLSearchParams({ data: query }),
+            signal: AbortSignal.timeout(30000),
+          });
+
+          if (!response.ok) {
+            lastError = new Error(`Overpass returned HTTP ${response.status}.`);
+            continue;
+          }
+
+          data = await response.json();
+          break;
+        } catch (error) {
+          lastError = error;
+          if (process.env.NODE_ENV !== 'production') {
+            console.warn('[shops/discover] Overpass endpoint failed:', endpoint, error.message);
+          }
+        }
+      }
+
+      if (!data) {
+        throw Object.assign(
+          new Error('Unable to retrieve laundry shops from OpenStreetMap.'),
+          { status: 502, cause: lastError },
+        );
+      }
+
+      const haversineKm = (lat1, lon1, lat2, lon2) => {
+        const toRadians = (degrees) => degrees * Math.PI / 180;
+        const earthRadiusKm = 6371;
+        const latitudeDelta = toRadians(lat2 - lat1);
+        const longitudeDelta = toRadians(lon2 - lon1);
+        const a =
+          Math.sin(latitudeDelta / 2) ** 2 +
+          Math.cos(toRadians(lat1)) *
+          Math.cos(toRadians(lat2)) *
+          Math.sin(longitudeDelta / 2) ** 2;
+        return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      const shops = (data.elements || [])
+        .filter((element) => {
+          const tags = element.tags || {};
+          const name = `${tags.name || ''} ${tags.brand || ''}`;
+          const explicitLaundryTag =
+            tags.amenity === 'laundry' ||
+            tags.shop === 'laundry' ||
+            tags.shop === 'dry_cleaning' ||
+            tags.craft === 'laundry' ||
+            tags.craft === 'dry_cleaning' ||
+            tags.laundry === 'yes';
+
+          return explicitLaundryTag || /laundry|laundromat/i.test(name);
+        })
+        .map((element) => {
+          const tags = element.tags || {};
+          const shopLatitude = element.lat ?? element.center?.lat;
+          const shopLongitude = element.lon ?? element.center?.lon;
+          const numericLatitude = Number(shopLatitude);
+          const numericLongitude = Number(shopLongitude);
+          const name = tags.name || tags.brand || 'Unnamed laundry shop';
+          const services = [];
+
+          if (tags.self_service === 'yes') services.push('Self-Service');
+          if (
+            tags.amenity === 'laundry' ||
+            tags.shop === 'laundry' ||
+            tags.craft === 'laundry' ||
+            tags.laundry === 'yes'
+          ) services.push('Laundry');
+          if (
+            tags.shop === 'dry_cleaning' ||
+            tags.craft === 'dry_cleaning'
+          ) services.push('Dry Cleaning');
+
+          return {
+            id: `osm-${element.type}-${element.id}`,
+            name,
+            address: tags['addr:full'] || [
+              tags['addr:street'],
+              tags['addr:city'],
+            ].filter(Boolean).join(', ') || 'Address unavailable',
+            latitude: numericLatitude,
+            longitude: numericLongitude,
+            services,
+            rating: null,
+            distance: Number.isFinite(numericLatitude) && Number.isFinite(numericLongitude)
+              ? Number(haversineKm(latitude, longitude, numericLatitude, numericLongitude).toFixed(2))
+              : null,
+            price: null,
+            openUntil: tags.opening_hours || null,
+            openingHours: tags.opening_hours || null,
+            source: 'OpenStreetMap',
+          };
+        })
+        .filter((shop) =>
+          Number.isFinite(shop.latitude) &&
+          Number.isFinite(shop.longitude)
+        )
+        .filter((shop, index, all) =>
+          all.findIndex((candidate) =>
+            candidate.id === shop.id
+          ) === index
+        )
+        .sort((first, second) => (first.distance ?? Infinity) - (second.distance ?? Infinity));
+
+      if (process.env.NODE_ENV !== 'production') {
+        console.info(
+          '[shops/discover] Located',
+          shops.length,
+          'laundry-related OSM results within',
+          radius,
+          'meters of',
+          { lat: latitude, lon: longitude },
+        );
+      }
+
+      return res.json({ shops });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
+
   router.get('/', async (_req, res, next) => {
     try {
       const [rows] = await shopPool.execute(`

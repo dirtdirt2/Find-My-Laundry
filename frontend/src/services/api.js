@@ -36,6 +36,15 @@ export function getLaundryShops() {
   return request('/shops');
 }
 
+export function discoverLaundryShops(latitude, longitude) {
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+  });
+
+  return request(`/shops/discover?${params.toString()}`);
+}
+
 // Registration and email verification API
 export function registerAccount(values) {
   return request('/auth/register', {
