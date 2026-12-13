@@ -111,6 +111,8 @@ test('GET /api/shops returns laundry shops with correctly formatted data', async
     image: 'https://example.com/laundry.jpg',
     address: 'Naga City, Camarines Sur',
     description: 'Sample laundry shop.',
+    latitude: null,
+    longitude: null,
   });
 
   assert.deepEqual(data.shops[1].services, []);

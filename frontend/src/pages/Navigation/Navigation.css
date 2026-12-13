@@ -281,6 +281,17 @@
     margin: 0;
 }
 
+.shopSourceLabel {
+    position: absolute;
+    top: 43px;
+    left: 20px;
+    color: #4285F4;
+    font-family: Arial, sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
 .shopHeader {
     position: absolute;
     top: 51px;

@@ -31,6 +31,8 @@ function toShopDto(row) {
     image: row.image_url,
     address: row.address,
     description: row.description,
+    latitude: row.latitude == null ? null : Number(row.latitude),
+    longitude: row.longitude == null ? null : Number(row.longitude),
   };
 }
 
@@ -247,7 +249,7 @@ out center tags;`;
     try {
       const [rows] = await shopPool.execute(`
         SELECT id, name, rating, services, price, distance,
-          open_until, image_url, address, description
+          open_until, image_url, address, latitude, longitude, description
         FROM laundry_shops
         WHERE is_active = 1
         ORDER BY id ASC

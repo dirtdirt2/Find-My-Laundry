@@ -11,7 +11,7 @@ import "leaflet/dist/leaflet.css";
 import "./Navigation.css";
 import MapControls from "./MapControls";
 import { createLaundryIcon } from "./navigationFunctions";
-import { discoverLaundryShops } from "../../services/api";
+import { getLaundryShops } from "../../services/api";
 
 function parseCoordinate(value, min, max) {
     if (value == null || String(value).trim() === "") {
@@ -103,36 +103,39 @@ function Navigation() {
     useEffect(() => {
         let isMounted = true;
 
-        if (!userLocation) return () => { isMounted = false; };
-
         const fetchShops = async () => {
-            try {
-                const data = await discoverLaundryShops(
-                    userLocation.latitude,
-                    userLocation.longitude
-                );
+            setLoading(true);
+            setError("");
 
-                console.log("[Navigation] User location:", userLocation);
-                console.log("[Navigation] Discovered shops:", data.shops);
+            try {
+                const data = await getLaundryShops();
+
                 if (!Array.isArray(data?.shops)) {
                     throw new Error("The shops API returned an invalid response.");
                 }
 
+                const registered = data.shops.map((shop) => ({
+                    ...shop,
+                    id: String(shop.id),
+                    source: "registered",
+                    isRegistered: true,
+                    latitude: parseCoordinate(shop.latitude, -90, 90),
+                    longitude: parseCoordinate(shop.longitude, -180, 180),
+                    services: Array.isArray(shop.services) ? shop.services : [],
+                    rating: parseOptionalNumber(shop.rating),
+                    price: parseOptionalNumber(shop.price),
+                    distance: parseOptionalNumber(shop.distance),
+                    openUntil: shop.openUntil || shop.opening_hours || null,
+                }));
+
                 if (isMounted) {
-                    setShops(data.shops.map((shop) => ({
-                        ...shop,
-                        latitude: parseCoordinate(shop.latitude, -90, 90),
-                        longitude: parseCoordinate(shop.longitude, -180, 180),
-                        services: Array.isArray(shop.services) ? shop.services : [],
-                        rating: parseOptionalNumber(shop.rating),
-                        price: parseOptionalNumber(shop.price),
-                        distance: parseOptionalNumber(shop.distance),
-                        openUntil: shop.openUntil || shop.opening_hours || null,
-                    })));
+                    setShops(registered);
+                    console.log("[Navigation] Registered shops:", registered);
                 }
             } catch (fetchError) {
                 if (isMounted) {
-                    setError(fetchError.message);
+                    setError(fetchError.message || "Unable to load registered laundry shops.");
+                    setShops([]);
                 }
             } finally {
                 if (isMounted) {
@@ -146,7 +149,7 @@ function Navigation() {
         return () => {
             isMounted = false;
         };
-    }, [userLocation]);
+    }, []);
 
     const searchTerm = search.trim().toLocaleLowerCase();
     const filteredShops = shops.filter((shop) => {
@@ -280,6 +283,10 @@ function Navigation() {
 
                     <span className="shopLabel">SELECTED SHOP</span>
 
+                    <span className="shopSourceLabel">
+                        REGISTERED LAUNDRY SHOP
+                    </span>
+
                     <div className="shopHeader">
                         <div className="shopIcon"></div>
 
@@ -332,8 +339,9 @@ function Navigation() {
                     <button
                         className="shopDetailsButton"
                         type="button"
-                        disabled
-                        title="Shop details will be available soon"
+                        onClick={() => {
+                            window.location.href = `/shops/${encodeURIComponent(visibleSelectedShop.id)}`;
+                        }}
                     >
                         Shop details
                     </button>
