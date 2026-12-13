@@ -31,6 +31,7 @@ async function request(path, options = {}) {
   return payload;
 }
 
+
 // Laundry shop API
 export function getLaundryShops() {
   return request('/shops');
@@ -43,6 +44,10 @@ export function discoverLaundryShops(latitude, longitude) {
   });
 
   return request(`/shops/discover?${params.toString()}`);
+}
+
+export function getLaundryShop(id) {
+  return request(`/shops/${encodeURIComponent(id)}`);
 }
 
 // Registration and email verification API

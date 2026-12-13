@@ -97,7 +97,7 @@ test('coordinate migration preserves existing coordinate values', async () => {
   }
 });
 
-test('migration runner applies the coordinate migration only once', async (t) => {
+test('migration runner applies pending migrations only once', async (t) => {
   t.mock.method(console, 'info', () => {});
 
   const appliedMigrations = new Set();
@@ -158,8 +158,9 @@ test('migration runner applies the coordinate migration only once', async (t) =>
   await runMigrations(fakePool);
   await runMigrations(fakePool);
 
-  assert.equal(appliedMigrations.size, 1);
+  assert.equal(appliedMigrations.size, 2);
   assert.ok(appliedMigrations.has('001_add_laundry_shop_coordinates'));
+  assert.ok(appliedMigrations.has('002_add_laundry_shop_details'));
 
   assert.equal(executions.filter(
     (entry) => entry.sql.includes('UPDATE laundry_shops'),
@@ -167,7 +168,11 @@ test('migration runner applies the coordinate migration only once', async (t) =>
 
   assert.equal(
     queries.filter((entry) => entry.sql.includes('ALTER TABLE laundry_shops')).length,
-    1,
+    2,
+  );
+  assert.equal(
+    queries.filter((entry) => entry.sql.includes('CREATE TABLE IF NOT EXISTS laundry_shop_')).length,
+    3,
   );
 
   assert.equal(
