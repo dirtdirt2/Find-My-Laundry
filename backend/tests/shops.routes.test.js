@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import http from 'node:http';
 
 import { createShopRouter } from '../src/routes/shops.routes.js';
 import {
@@ -36,6 +37,24 @@ async function createTestServer(shopPool) {
       server.closeAllConnections();
     }),
   };
+}
+
+function getJson(url) {
+  return new Promise((resolve, reject) => {
+    http.get(url, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => {
+        body += chunk;
+      });
+      response.on('end', () => {
+        resolve({
+          status: response.statusCode,
+          json: () => Promise.resolve(JSON.parse(body)),
+        });
+      });
+    }).on('error', reject);
+  });
 }
 
 function createShopRow(overrides = {}) {
@@ -162,6 +181,155 @@ test('GET /api/shops/:id returns 404 when the shop does not exist', async (t) =>
 
   assert.equal(response.status, 404);
   assert.equal(data.error, 'Laundry shop not found.');
+});
+
+test('GET /api/shops/discover requires device coordinates', async (t) => {
+  let fetchCalls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    fetchCalls += 1;
+    return new Response(JSON.stringify({ elements: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  const shopPool = {
+    async execute() {
+      return [[], []];
+    },
+  };
+
+  const server = await createTestServer(shopPool);
+  t.after(() => server.close());
+
+  const response = await getJson(`${server.baseUrl}/discover`);
+  const data = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.match(data.error, /latitude/i);
+  assert.equal(fetchCalls, 0);
+});
+
+test('GET /api/shops/discover parses node, way, and relation centers', async (t) => {
+  let overpassQuery = '';
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    overpassQuery = new URLSearchParams(options.body).get('data') || '';
+    assert.match(String(url), /overpass/);
+
+    return new Response(JSON.stringify({
+      elements: [
+        {
+          type: 'node',
+          id: 101,
+          lat: 13.625848282,
+          lon: 123.177001886,
+          tags: {
+          name: 'Naga Laundry',
+          amenity: 'laundry',
+          opening_hours: 'Mo-Su 08:00-20:00',
+          },
+        },
+        {
+          type: 'way',
+          id: 202,
+          center: { lat: 13.625848282, lon: 123.177001886 },
+          tags: {
+          name: 'Quick Wash',
+          shop: 'laundry',
+          self_service: 'yes',
+          },
+        },
+        {
+          type: 'relation',
+          id: 303,
+          center: { lat: 13.625848282, lon: 123.177001886 },
+          tags: {
+          name: 'Clean & Dry',
+          shop: 'dry_cleaning',
+          },
+        },
+        {
+          type: 'node',
+          id: 505,
+          lat: 13.624365570000068,
+          lon: 123.18488248100006,
+          tags: {
+              name: 'Boundary Laundry',
+              amenity: 'laundry',
+          },
+        },
+        {
+          type: 'node',
+          id: 404,
+          lat: 13.700195,
+          lon: 123.486206,
+          tags: {
+          name: 'Goa Laundry',
+          amenity: 'laundry',
+          },
+        },
+        ],
+    }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });
+
+  const shopPool = {
+    async execute() {
+      return [[], []];
+    },
+  };
+
+  const server = await createTestServer(shopPool);
+  t.after(() => server.close());
+
+  const response = await getJson(
+    `${server.baseUrl}/discover?lat=13.625848282&lon=123.177001886&radius=25000`
+  );
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.shops.length, 4);
+  assert.equal(data.shops[0].id, 'osm-node-101');
+  assert.deepEqual(data.shops[1].services, ['Self-Service', 'Laundry']);
+  assert.deepEqual(data.shops[2].services, ['Dry Cleaning']);
+  assert.match(overpassQuery, /nwr/);
+  assert.match(overpassQuery, /out center tags/);
+  // Ensure the Overpass bounding-box syntax has no duplicated parentheses.
+  assert.doesNotMatch(overpassQuery, /\(\(/);
+  assert.doesNotMatch(overpassQuery, /\)\)/);
+
+  // Overpass should search within Naga City's bounding box.
+  assert.match(overpassQuery, /13\.602722035000056/);
+  assert.match(overpassQuery, /123\.17385241300008/);
+  assert.match(overpassQuery, /13\.674360222000074/);
+  assert.match(overpassQuery, /123\.3764742400001/);
+
+  // Shops outside Naga City must not be returned.
+  assert.equal(
+    data.shops.some((shop) => shop.id === 'osm-node-404'),
+    false
+  );
+
+  // Shops exactly on Naga City's boundary should be accepted.
+  assert.equal(
+    data.shops.some((shop) => shop.id === 'osm-node-505'),
+    true
+  );
+
+  // A smaller radius should exclude shops farther than 500 meters.
+  const nearbyResponse = await getJson(
+  `${server.baseUrl}/discover?lat=13.625848282&lon=123.177001886&radius=500`
+  );
+  const nearbyData = await nearbyResponse.json();
+
+  assert.equal(nearbyResponse.status, 200);
+  assert.equal(nearbyData.shops.length, 3);
+  assert.equal(
+  nearbyData.shops.some((shop) => shop.id === 'osm-node-505'),
+  false
+  );
 });
 
 test('GET /api/shops returns a safe error when the database fails', async (t) => {

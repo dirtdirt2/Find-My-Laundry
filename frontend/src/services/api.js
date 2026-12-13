@@ -31,9 +31,19 @@ async function request(path, options = {}) {
   return payload;
 }
 
+
 // Laundry shop API
 export function getLaundryShops() {
   return request('/shops');
+}
+
+export function discoverLaundryShops(latitude, longitude) {
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+  });
+
+  return request(`/shops/discover?${params.toString()}`);
 }
 
 export function getLaundryShop(id) {
