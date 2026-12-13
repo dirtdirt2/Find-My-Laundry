@@ -286,7 +286,6 @@
     top: 51px;
     left: 18px;
     right: 18px;
-    height: 41px;
     display: flex;
     align-items: flex-start;
 }
@@ -300,9 +299,9 @@
 }
 
 .shopInfo {
-    position: absolute;
-    left: 48px;
-    top: -4px;
+    position: relative;
+    flex: 1;
+    margin-left: 7px;
     min-width: 0;
 }
 
@@ -313,18 +312,19 @@
     font-size: 14px;
     font-weight: 500;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .shopMeta {
-    position: absolute;
-    top: 18px;
-    left: 0;
-    margin: 0;
+    margin: 3px 0 0;
     color: #747474;
     font-family: "DM Sans", sans-serif;
     font-size: 8px;
     font-weight: 500;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
 }
 
 .shopMeta span {
@@ -335,31 +335,12 @@
 }
 
 .shopServices {
-    position: absolute;
-    top: 32px;
-    left: 0;
-    margin: 0;
+    position: static;
+    margin: 3px 0 0;
     color: #6B7280;
     font-family: "Inter", sans-serif;
     font-size: 9px;
-    white-space: nowrap;
-}
-
-.shopStatus {
-    position: absolute;
-    right: 0;
-    top: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    width: 48px;
-    height: 23px;
-    border-radius: 10px;
-    background: rgba(22, 163, 74, 0.4);
-    color: #16A34A;
-    font-family: "DM Sans", sans-serif;
-    font-size: 10px;
+    white-space: normal;
 }
 
 .statusDot {

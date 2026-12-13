@@ -305,11 +305,6 @@ function Navigation() {
                             </p>
                         </div>
 
-                        <span className="shopStatus">
-                            {visibleSelectedShop.openUntil
-                                ? `Hours: ${visibleSelectedShop.openUntil}`
-                                : "Hours unavailable"}
-                        </span>
                     </div>
 
                     <div className="shopPrice">
