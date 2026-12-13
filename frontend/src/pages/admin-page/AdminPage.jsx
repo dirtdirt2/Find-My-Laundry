@@ -117,7 +117,7 @@ export default function AdminPage() {
   }
 
   async function deleteReview(review) {
-    if (window.confirm('Remove this review permanently?')) {
+    if (window.confirm('Remove this customer feedback? Use this for inappropriate, irrelevant, or otherwise unacceptable comments. This action cannot be undone.')) {
       await perform(`/reviews/${review.id}`, 'DELETE');
     }
   }
@@ -299,7 +299,7 @@ export default function AdminPage() {
                 <div className="admin-review-actions">
                   <button className="admin-secondary-button" onClick={() => moderateReview(review, review.status === 'published' ? 'pending' : 'published')}>
                     {review.status === 'published' ? <><EyeOff size={15} /> Unpublish</> : <><Check size={15} /> Approve</>}</button>
-                  <button className="admin-danger-button" onClick={() => deleteReview(review)}><Trash2 size={15} /> Remove</button>
+                  <button className="admin-danger-button" onClick={() => deleteReview(review)}><Trash2 size={15} /> Remove feedback</button>
                 </div>
               </article>)}
               {!reviews.length && <EmptyState text="No customer reviews yet." />}
