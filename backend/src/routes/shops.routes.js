@@ -79,7 +79,10 @@ out center tags;`;
         ...(apiKey
           ? [`https://api.overpass.ch/v1/${encodeURIComponent(apiKey)}/interpreter`]
           : []),
-        'https://overpass.kumi.systems/api/interpreter',
+
+        'https://overpass.private.coffee/api/interpreter',
+        'https://overpass-api.de/api/interpreter',
+        'https://maps.vk.com/osm/tools/overpass/api/interpreter',
       ];
       let data = null;
       let lastError = null;
@@ -101,7 +104,19 @@ out center tags;`;
             continue;
           }
 
-          data = await response.json();
+          const responseText = await response.text();
+
+          try {
+            data = JSON.parse(responseText);
+          } catch {
+            const contentType = response.headers.get('content-type');
+
+            throw new Error(
+              `Overpass returned non-JSON data. ` +
+              `Content-Type: ${contentType}. ` +
+              `Response: ${responseText.slice(0, 3000)}`
+            );
+          }
           break;
         } catch (error) {
           lastError = error;

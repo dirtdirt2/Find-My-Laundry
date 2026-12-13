@@ -1,4 +1,10 @@
-import { MapContainer, TileLayer, Marker } from "react-leaflet";
+import {
+    MapContainer,
+    TileLayer,
+    Marker,
+    CircleMarker,
+    Circle,
+} from "react-leaflet";
 import { ChevronLeft, Search, X, MapPin } from "lucide-react";
 import { useState, useEffect } from "react";
 import "leaflet/dist/leaflet.css";
@@ -39,6 +45,7 @@ function Navigation() {
     const [locationStatus, setLocationStatus] = useState("locating");
     const [locationError, setLocationError] = useState("");
     const [userLocation, setUserLocation] = useState(null);
+    const [retryAttempt, setRetryAttempt] = useState(0);
 
     const describeGeolocationError = (locationError) => {
         if (locationError.code === 1) {
@@ -53,16 +60,17 @@ function Navigation() {
         return "Unable to get your current location.";
     };
 
+
     useEffect(() => {
         if (!navigator.geolocation) {
-            console.warn("Geolocation is not supported by this browser.");
-            queueMicrotask(() => {
-                setLocationStatus("error");
-                setLocationError("Geolocation is not supported by this browser.");
-                setLoading(false);
-            });
+            setLocationStatus("error");
+            setLocationError("Geolocation is not supported by this browser.");
+            setLoading(false);
             return;
         }
+
+        setLocationStatus("locating");
+        setLocationError("");
 
         navigator.geolocation.getCurrentPosition(
             (position) => {
@@ -75,18 +83,22 @@ function Navigation() {
                 setLoading(true);
             },
             (locationError) => {
-                console.warn("Unable to get user location:", locationError.message);
+                console.warn("Unable to get user location:", {
+                    code: locationError.code,
+                    message: locationError.message,
+                });
+
                 setLocationStatus("error");
                 setLocationError(describeGeolocationError(locationError));
                 setLoading(false);
             },
             {
-                enableHighAccuracy: true,
-                timeout: 15000,
-                maximumAge: 60000,
+                enableHighAccuracy: false,
+                timeout: 30000,
+                maximumAge: 300000,
             }
         );
-    }, []);
+    }, [retryAttempt]);
 
     useEffect(() => {
         let isMounted = true;
@@ -169,6 +181,30 @@ function Navigation() {
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
 
+                    {/* Current user location accuracy circle */}
+                    <Circle
+                        center={[userLocation.latitude, userLocation.longitude]}
+                        radius={50}
+                        pathOptions={{
+                            color: "#4285F4",
+                            fillColor: "#4285F4",
+                            fillOpacity: 0.15,
+                            weight: 1,
+                        }}
+                    />
+
+                    {/* Current user location blue dot */}
+                    <CircleMarker
+                        center={[userLocation.latitude, userLocation.longitude]}
+                        radius={9}
+                        pathOptions={{
+                            color: "#FFFFFF",
+                            weight: 3,
+                            fillColor: "#4285F4",
+                            fillOpacity: 1,
+                        }}
+                    />
+
                     {mappedShops.map((shop) => (
                         <Marker
                             key={shop.id}
@@ -209,7 +245,7 @@ function Navigation() {
                             <button
                                 type="button"
                                 className="locationRetryButton"
-                                onClick={() => window.location.reload()}
+                                onClick={() => setRetryAttempt((attempt) => attempt + 1)}
                             >
                                 <MapPin size={16} />
                                 Try Again
