@@ -105,3 +105,95 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* Operating hours editor */
+.admin-hours-section > small {
+  line-height: 1.5;
+}
+
+.admin-hours-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.admin-hours-row {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #edf0f4;
+  border-radius: 9px;
+  background: #fff;
+}
+
+.admin-hours-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-hours-day > strong {
+  color: #344054;
+  font-size: 11px;
+}
+
+.admin-hours-closed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.admin-hours-closed input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: #0872a8;
+  cursor: pointer;
+}
+
+.admin-hours-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.admin-hours-times label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.admin-hours-times input[type="time"] {
+  min-width: 0;
+  padding: 9px 5px;
+  font-size: 11px;
+}
+
+.admin-hours-times input:disabled {
+  background: #f1f3f5;
+  color: #a0a8b3;
+  cursor: not-allowed;
+}
+
+@media (max-width: 380px) {
+  .admin-hours-row {
+    grid-template-columns: 1fr;
+    gap: 9px;
+  }
+
+  .admin-hours-day {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

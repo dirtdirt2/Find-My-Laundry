@@ -7,11 +7,41 @@ import {
 import { adminRequest, adminUpload, logoutAccount } from '../../services/api.js';
 import './AdminPage.css';
 
+const WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+function createDefaultOperatingHours() {
+  return WEEKDAYS.map((_, dayOfWeek) => ({
+    dayOfWeek,
+    opensAt: '',
+    closesAt: '',
+    isClosed: true,
+  }));
+}
+
 const EMPTY_SHOP = {
-  name: '', address: '', price: '0', distance: '0', openUntil: '8:00 PM',
-  image: '', latitude: '', longitude: '', description: '', services: [],
+  name: '',
+  address: '',
+  price: '0',
+  distance: '0',
+  openUntil: '8:00 PM',
+  image: '',
+  latitude: '',
+  longitude: '',
+  description: '',
+  phoneNumber: '',
+  services: [],
+  operatingHours: createDefaultOperatingHours(),
   isActive: true,
 };
+
 const SERVICES = ['Self-Service', 'Full-Service', 'Dry Cleaning'];
 
 export default function AdminPage() {
@@ -82,12 +112,36 @@ export default function AdminPage() {
 
   function openEditor(shop = null) {
     setSelected(shop);
-    setDraft(shop ? {
-      ...shop, price: String(shop.price ?? 0), distance: String(shop.distance ?? 0),
-      latitude: shop.latitude == null ? '' : String(shop.latitude),
-      longitude: shop.longitude == null ? '' : String(shop.longitude),
-      services: Array.isArray(shop.services) ? shop.services : [],
-    } : { ...EMPTY_SHOP });
+
+    if (!shop) {
+      setDraft({
+        ...EMPTY_SHOP,
+        operatingHours: createDefaultOperatingHours(),
+      });
+    } else {
+      setDraft({
+        ...shop,
+        price: String(shop.price ?? 0),
+        distance: String(shop.distance ?? 0),
+        latitude: shop.latitude == null ? '' : String(shop.latitude),
+        longitude: shop.longitude == null ? '' : String(shop.longitude),
+        phoneNumber: shop.phoneNumber ?? '',
+        services: Array.isArray(shop.services) ? shop.services : [],
+        operatingHours: WEEKDAYS.map((_, dayOfWeek) => {
+          const hours = shop.operatingHours?.find(
+            (item) => Number(item.dayOfWeek) === dayOfWeek
+          );
+
+          return {
+            dayOfWeek,
+            opensAt: hours?.opensAt ?? '',
+            closesAt: hours?.closesAt ?? '',
+            isClosed: hours ? Boolean(hours.isClosed) : true,
+          };
+        }),
+      });
+    }
+
     setScreen('edit');
   }
 
@@ -395,7 +449,98 @@ export default function AdminPage() {
               <label>Starting price (₱)<input type="number" min="0" step="0.01" value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} /></label>
               <label>Distance (km)<input type="number" min="0" step="0.01" value={draft.distance} onChange={(e) => setDraft({ ...draft, distance: e.target.value })} /></label>
             </div>
-            <label>Open until<input value={draft.openUntil} onChange={(e) => setDraft({ ...draft, openUntil: e.target.value })} /></label>
+            <label>
+              Shop contact number (optional)
+              <input
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={11}
+                pattern="[0-9]{11}"
+                placeholder="09XXXXXXXXX"
+                title="Enter an 11-digit phone number."
+                value={draft.phoneNumber}
+                onChange={(e) => setDraft({
+                  ...draft,
+                  phoneNumber: e.target.value.replace(/\D/g, '').slice(0, 11),
+                })}
+              />
+            </label>
+
+            <div className="admin-form-section admin-hours-section">
+              <strong>Operating hours</strong>
+              <small>Set opening and closing times for each day, or mark the shop as closed.</small>
+
+              <div className="admin-hours-list">
+                {WEEKDAYS.map((day, dayOfWeek) => {
+                  const hours = draft.operatingHours.find(
+                    (item) => item.dayOfWeek === dayOfWeek
+                  );
+
+                  return (
+                    <div className="admin-hours-row" key={dayOfWeek}>
+                      <div className="admin-hours-day">
+                        <strong>{day}</strong>
+
+                        <label className="admin-hours-closed">
+                          <input
+                            type="checkbox"
+                            checked={hours.isClosed}
+                            onChange={(e) => setDraft((current) => ({
+                              ...current,
+                              operatingHours: current.operatingHours.map((item) =>
+                                item.dayOfWeek === dayOfWeek
+                                  ? { ...item, isClosed: e.target.checked }
+                                  : item
+                              ),
+                            }))}
+                          />
+                          Closed
+                        </label>
+                      </div>
+
+                      <div className="admin-hours-times">
+                        <label>
+                          Opens
+                          <input
+                            type="time"
+                            required={!hours.isClosed}
+                            disabled={hours.isClosed}
+                            value={hours.opensAt}
+                            onChange={(e) => setDraft((current) => ({
+                              ...current,
+                              operatingHours: current.operatingHours.map((item) =>
+                                item.dayOfWeek === dayOfWeek
+                                  ? { ...item, opensAt: e.target.value }
+                                  : item
+                              ),
+                            }))}
+                          />
+                        </label>
+
+                        <label>
+                          Closes
+                          <input
+                            type="time"
+                            required={!hours.isClosed}
+                            disabled={hours.isClosed}
+                            value={hours.closesAt}
+                            onChange={(e) => setDraft((current) => ({
+                              ...current,
+                              operatingHours: current.operatingHours.map((item) =>
+                                item.dayOfWeek === dayOfWeek
+                                  ? { ...item, closesAt: e.target.value }
+                                  : item
+                              ),
+                            }))}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             <div className="admin-form-section"><strong>Services & Pricing</strong>
               <div className="admin-service-options">{SERVICES.map((service) =>
                 <button type="button" key={service} className={draft.services.includes(service) ? 'selected' : ''}
