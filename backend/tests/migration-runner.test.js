@@ -6,7 +6,7 @@ import {
 } from '../database/migrations/001_add_laundry_shop_coordinates.js';
 import {
   up as addReviewsAndLaundryOrders,
-} from '../database/migrations/003_add_reviews_and_laundry_orders.js';
+} from '../database/migrations/004_add_reviews_and_laundry_orders.js';
 
 import { runMigrations } from '../src/db/migration-runner.js';
 
@@ -188,10 +188,11 @@ test('migration runner applies pending migrations only once', async (t) => {
   await runMigrations(fakePool);
   await runMigrations(fakePool);
 
-  assert.equal(appliedMigrations.size, 3);
+  assert.equal(appliedMigrations.size, 4);
   assert.ok(appliedMigrations.has('001_add_laundry_shop_coordinates'));
   assert.ok(appliedMigrations.has('002_add_laundry_shop_details'));
-  assert.ok(appliedMigrations.has('003_add_reviews_and_laundry_orders'));
+  assert.ok(appliedMigrations.has('003_add_admin_and_reviews'));
+  assert.ok(appliedMigrations.has('004_add_reviews_and_laundry_orders'));
 
   assert.equal(executions.filter(
     (entry) => entry.sql.includes('UPDATE laundry_shops'),

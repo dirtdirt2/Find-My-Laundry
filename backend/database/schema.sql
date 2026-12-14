@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   location VARCHAR(160) NOT NULL DEFAULT '',
   terms_accepted_at DATETIME(3) NOT NULL,
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
   account_role ENUM('customer', 'shop_owner', 'admin') NOT NULL DEFAULT 'customer',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),

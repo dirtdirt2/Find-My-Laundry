@@ -1,4 +1,4 @@
-export const id = '003_add_reviews_and_laundry_orders';
+export const id = '004_add_reviews_and_laundry_orders';
 
 async function hasColumn(connection, tableName, columnName) {
   const [rows] = await connection.execute(`

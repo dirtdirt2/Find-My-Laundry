@@ -8,8 +8,10 @@ Express 5 + MySQL 8 backend. See [`../BACKEND-MYSQL-QUICK-START.md`](../BACKEND-
 backend/
 ├── database/
 │   ├── migrations/
+│   │   ├── 001_add_laundry_shop_coordinates.js
 │   │   ├── 002_add_laundry_shop_details.js
-│   │   └── 003_add_reviews_and_laundry_orders.js
+│   │   ├── 003_add_admin_and_reviews.js
+│   │   └── 004_add_reviews_and_laundry_orders.js
 │   └── schema.sql
 ├── scripts/
 │   └── init-db.js
@@ -22,6 +24,8 @@ backend/
 │   ├── middleware/
 │   │   └── error-handler.js
 │   ├── routes/
+│   │   ├── admin.routes.js
+│   │   ├── auth-session.routes.js
 │   │   ├── auth.routes.js
 │   │   ├── orders.routes.js
 │   │   ├── reviews.routes.js

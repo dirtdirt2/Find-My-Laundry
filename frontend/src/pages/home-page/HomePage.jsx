@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Bell, Search, SlidersHorizontal, UserRound, ClipboardList } from 'lucide-react';
+import {
+  MapPin,
+  Bell,
+  Search,
+  SlidersHorizontal,
+  UserRound,
+  LayoutDashboard,
+  ClipboardList,
+} from 'lucide-react';
 import LaundryCard from '../../components/LaundryCard';
-import { getLaundryShops } from '../../services/api.js';
+import { getCurrentUser, getLaundryShops } from '../../services/api.js';
 import {
   LAUNDRY_CATEGORIES,
   filterLaundryShops,
@@ -14,6 +22,7 @@ export default function HomePage() {
   const [shops, setShops] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -37,6 +46,27 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+    let isActive = true;
+
+    getCurrentUser()
+      .then((response) => {
+        if (isActive) {
+          setIsAdmin(
+            response.authenticated === true &&
+            response.user?.is_admin === true
+          );
+        }
+      })
+      .catch(() => {
+        if (isActive) setIsAdmin(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
   const filteredShops = filterLaundryShops(
     shops,
     activeChip,
@@ -44,15 +74,17 @@ export default function HomePage() {
   );
 
   return (
-    <div className="flex min-h-screen flex-col bg-neutral-600 text-slate-800 font-sans">
+    <div className="flex flex-col h-full bg-neutral-600 text-slate-800 font-sans">
       {/* Scrollable Container matching Figma background */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar">
+
         {/* Top Location Bar */}
         <div className="bg-white rounded-xl px-3.5 py-2.5 flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2">
             <MapPin className="w-5 h-5 text-slate-800" />
             <span className="font-bold text-sm text-slate-900">Naga City</span>
           </div>
+
           <div className="flex items-center gap-3">
             <a
               href="/orders"
@@ -62,6 +94,27 @@ export default function HomePage() {
             >
               <ClipboardList className="w-5 h-5" />
             </a>
+
+            <a
+              href="/navigation"
+              className="flex items-center gap-1.5 bg-sky-50 text-sky-600 px-3 py-2 rounded-full text-xs font-semibold hover:bg-sky-100 transition-colors"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              Find Nearby
+            </a>
+
+              {isAdmin && (
+                <a
+                  href="/admin"
+                  aria-label="Admin Dashboard"
+                  title="Admin Dashboard"
+                  className="flex items-center gap-1.5 bg-sky-600 text-white px-3 py-2 rounded-full text-xs font-semibold hover:bg-sky-700 transition-colors whitespace-nowrap"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </a>
+              )}
+
             <a
               href="/profile"
               aria-label="Open profile"
@@ -70,12 +123,14 @@ export default function HomePage() {
             >
               <UserRound className="w-5 h-5" />
             </a>
+
             <div className="relative">
               <Bell className="w-5 h-5 text-slate-800 cursor-pointer" />
               <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-red-500 rounded-full" />
             </div>
           </div>
         </div>
+
 
         {/* Search Bar & Filter Icon */}
         <div className="bg-white rounded-full px-4 py-2.5 flex items-center gap-2 shadow-sm border border-slate-100">
@@ -98,11 +153,10 @@ export default function HomePage() {
             <button
               key={category}
               onClick={() => setActiveChip(category)}
-              className={`px-4 py-2 text-xs font-semibold rounded-full whitespace-nowrap transition-all ${
-                activeChip === category
-                  ? 'bg-sky-400 text-white shadow-sm'
-                  : 'bg-white text-slate-700 hover:bg-slate-100'
-              }`}
+              className={`px-4 py-2 text-xs font-semibold rounded-full whitespace-nowrap transition-all ${activeChip === category
+                ? 'bg-sky-400 text-white shadow-sm'
+                : 'bg-white text-slate-700 hover:bg-slate-100'
+                }`}
             >
               {category}
             </button>

@@ -147,7 +147,7 @@ export default function LaundryShopDetailPage({ shopId }) {
   };
 
   return (
-    <main className="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800">
+    <main className="flex h-full flex-col bg-slate-50 font-sans text-slate-800">
       <header className="flex items-center gap-3 border-b border-slate-100 bg-white p-4">
         <a
           href="/"
