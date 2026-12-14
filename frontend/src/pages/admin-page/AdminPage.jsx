@@ -4,7 +4,7 @@ import {
   Filter, MapPin, MapPinned, Plus, Search, Star, Trash2, WashingMachine,
   X, ZoomIn, ZoomOut,
 } from 'lucide-react';
-import { adminRequest, logoutAccount } from '../../services/api.js';
+import { adminRequest, adminUpload, logoutAccount } from '../../services/api.js';
 import './AdminPage.css';
 
 const EMPTY_SHOP = {
@@ -25,6 +25,7 @@ export default function AdminPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [imageUploading, setImageUploading] = useState(false);
 
   const load = useCallback(async () => {
     const [shopData, reviewData] = await Promise.all([
@@ -90,9 +91,85 @@ export default function AdminPage() {
     setScreen('edit');
   }
 
+  async function uploadShopPhoto(event) {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    setImageUploading(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const compressedFile = await compressShopImage(file);
+
+      const formData = new FormData();
+      formData.append('image', compressedFile);
+
+      const result = await adminUpload('/uploads/shop-image', formData);
+
+      setDraft((current) => ({
+        ...current,
+        image: result.image,
+      }));
+
+      const originalSize = (file.size / 1024 / 1024).toFixed(2);
+      const compressedSize = (compressedFile.size / 1024).toFixed(0);
+
+      setNotice(
+        `Photo uploaded! ${originalSize} MB → ${compressedSize} KB.`,
+      );
+    } catch (err) {
+      setError(err.message || 'Unable to upload shop photo.');
+    } finally {
+      setImageUploading(false);
+      event.target.value = '';
+    }
+  }
+
+  async function compressShopImage(file) {
+  const image = await createImageBitmap(file);
+
+  // Limit the longest side to 1600 pixels.
+  const maxDimension = 1600;
+  const scale = Math.min(
+    1,
+    maxDimension / Math.max(image.width, image.height),
+  );
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+
+  const context = canvas.getContext('2d');
+
+  if (!context) {
+    image.close();
+    throw new Error('Unable to process this image.');
+  }
+
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+
+  // Convert to WebP at 82% quality.
+  const blob = await new Promise((resolve) => {
+    canvas.toBlob(resolve, 'image/webp', 0.82);
+  });
+
+  if (!blob) {
+    throw new Error('Unable to compress this image.');
+  }
+
+  const filename = file.name.replace(/\.[^.]+$/, '');
+
+  return new File([blob], `${filename}.webp`, {
+    type: 'image/webp',
+  });
+}
+
   async function saveShop(event) {
     event.preventDefault();
-    if (!draft) return;
+    if (!draft || imageUploading) return;
     const payload = {
       ...draft,
       price: Number(draft.price),
@@ -281,11 +358,35 @@ export default function AdminPage() {
       {screen === 'edit' && draft && (
         <>
           <SubHeader title={draft.id ? 'Edit Shop' : 'Add Shop'} onBack={back} />
-          <form className="admin-edit-form" onSubmit={saveShop}>
+          <form
+            className="admin-edit-form"
+            onSubmit={saveShop}
+          >
             <div className="admin-photo-preview">
-              {draft.image ? <img src={draft.image} alt="Shop preview" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> :
-                <div><WashingMachine size={38} /><span>Shop photo</span></div>}
-              <label className="admin-photo-link">Change photo<input value={draft.image} onChange={(e) => setDraft({ ...draft, image: e.target.value })} placeholder="Paste photo URL" /></label>
+              {draft.image ? (
+                <img
+                  src={draft.image}
+                  alt="Shop preview"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <div>
+                  <WashingMachine size={38} />
+                  <span>Shop photo</span>
+                </div>
+              )}
+
+              <label className="admin-photo-link">
+                {imageUploading ? 'Uploading photo...' : 'Choose photo'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={uploadShopPhoto}
+                  disabled={imageUploading}
+                />
+              </label>
             </div>
             <label>Shop name<input required maxLength="150" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></label>
             <label>Address<input value={draft.address} onChange={(e) => setDraft({ ...draft, address: e.target.value })} /></label>
@@ -311,7 +412,13 @@ export default function AdminPage() {
             </div>
             <div className="admin-edit-actions">
               {draft.id && <button type="button" className="admin-danger-button" onClick={() => removeShop(draft)}>Delete shop</button>}
-              <button type="submit" className="admin-primary-button" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button>
+              <button
+                type="submit"
+                className="admin-primary-button"
+                disabled={busy || imageUploading}
+              >
+                {imageUploading ? 'Uploading photo...' : busy ? 'Saving...' : 'Save changes'}
+              </button>
             </div>
           </form>
         </>

@@ -1,12 +1,17 @@
+
 import { Router } from 'express';
 
 function toReviewDto(row) {
+  const isVisible = Boolean(row.is_visible);
+
   return {
     id: Number(row.id),
     reviewerName: row.reviewer_name,
     rating: Number(row.rating),
     comment: row.comment,
     createdAt: row.created_at,
+    isVisible,
+    status: isVisible ? 'published' : 'pending',
   };
 }
 
@@ -53,7 +58,7 @@ export function createReviewRouter({ pool, requireAuth }) {
 
     try {
       const [rows] = await pool.execute(`
-        SELECT id, reviewer_name, rating, comment, created_at
+        SELECT id, reviewer_name, rating, comment, created_at, is_visible
         FROM laundry_shop_reviews
         WHERE shop_id = ? AND reviewer_id = ?
         LIMIT 1
@@ -109,7 +114,7 @@ export function createReviewRouter({ pool, requireAuth }) {
         INSERT INTO laundry_shop_reviews (
           shop_id, reviewer_id, reviewer_name, rating, comment, is_visible
         )
-        VALUES (?, ?, ?, ?, ?, 1)
+        VALUES (?, ?, ?, ?, ?, 0)
       `, [
         shopId,
         req.user.id,
@@ -119,7 +124,7 @@ export function createReviewRouter({ pool, requireAuth }) {
       ]);
 
       const [reviewRows] = await pool.execute(`
-        SELECT id, reviewer_name, rating, comment, created_at
+        SELECT id, reviewer_name, rating, comment, created_at, is_visible
         FROM laundry_shop_reviews
         WHERE shop_id = ? AND reviewer_id = ?
         LIMIT 1
@@ -155,7 +160,7 @@ export function createReviewRouter({ pool, requireAuth }) {
     try {
       await pool.execute(`
         UPDATE laundry_shop_reviews
-        SET rating = ?, comment = ?
+        SET rating = ?, comment = ?, is_visible = 0
         WHERE shop_id = ? AND reviewer_id = ?
       `, [
         req.body.rating,
@@ -165,7 +170,7 @@ export function createReviewRouter({ pool, requireAuth }) {
       ]);
 
       const [rows] = await pool.execute(`
-        SELECT id, reviewer_name, rating, comment, created_at
+        SELECT id, reviewer_name, rating, comment, created_at, is_visible
         FROM laundry_shop_reviews
         WHERE shop_id = ? AND reviewer_id = ?
         LIMIT 1

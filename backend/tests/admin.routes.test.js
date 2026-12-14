@@ -7,7 +7,7 @@ import session from 'express-session';
 import { createAdminRouter } from '../src/routes/admin.routes.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 
-async function createTestServer(adminPool) {
+async function createTestServer(adminPool, uploadImage) {
   const app = express();
 
   app.use(express.json());
@@ -32,8 +32,11 @@ async function createTestServer(adminPool) {
     return res.json({ message: 'Test session created.' });
   });
 
-  app.use('/api/admin', createAdminRouter(adminPool));
-  app.use(errorHandler);
+  app.use(
+    '/api/admin',
+    createAdminRouter(adminPool, { uploadImage }),
+  );
+    app.use(errorHandler);
 
   const server = app.listen(0, '127.0.0.1');
 
@@ -121,12 +124,25 @@ test('admin routes reject authenticated non-admin users', async (t) => {
 
 test('admin can retrieve laundry shops and reviews', async (t) => {
   const adminPool = {
-    async execute(sql, params) {
-      assert.match(sql, /SELECT is_admin FROM users/);
-      assert.deepEqual(params, ['admin-123']);
 
+  async execute(sql, params) {
+    if (/SELECT is_admin FROM users/.test(sql)) {
+      assert.deepEqual(params, ['admin-123']);
       return [[{ is_admin: 1 }], []];
-    },
+    }
+
+    if (/FROM laundry_shop_services/.test(sql)) {
+      assert.deepEqual(params, [1]);
+      return [[], []];
+    }
+
+    if (/FROM laundry_shop_hours/.test(sql)) {
+      assert.deepEqual(params, [1]);
+      return [[], []];
+    }
+
+    throw new Error(`Unexpected SQL execute: ${sql}`);
+  },
 
     async query(sql) {
       if (/FROM laundry_shops/.test(sql)) {
@@ -202,17 +218,35 @@ test('admin can retrieve laundry shops and reviews', async (t) => {
 test('admin can create a laundry shop', async (t) => {
   const calls = [];
 
-  const adminPool = {
-    async execute(sql, params) {
-      if (/SELECT is_admin FROM users/.test(sql)) {
-        return [[{ is_admin: 1 }], []];
-      }
+    const adminPool = {
+      async execute(sql, params) {
+        if (/SELECT is_admin FROM users/.test(sql)) {
+          return [[{ is_admin: 1 }], []];
+        }
 
-      calls.push({ sql, params });
+        throw new Error(`Unexpected pool SQL: ${sql}`);
+      },
 
-      return [{ insertId: 25, affectedRows: 1 }, []];
-    },
-  };
+      async getConnection() {
+        return {
+          async beginTransaction() {},
+
+          async execute(sql, params) {
+            calls.push({ sql, params });
+
+            if (/INSERT INTO laundry_shops/.test(sql)) {
+              return [{ insertId: 25, affectedRows: 1 }, []];
+            }
+
+            return [{ affectedRows: 1 }, []];
+          },
+
+          async commit() {},
+          async rollback() {},
+          release() {},
+        };
+      },
+    };
 
   const server = await createTestServer(adminPool);
   t.after(() => server.close());
@@ -244,9 +278,21 @@ test('admin can create a laundry shop', async (t) => {
 
   assert.equal(response.status, 201);
   assert.equal(data.id, 25);
-  assert.equal(calls.length, 1);
+    assert.equal(calls.length, 3);
+
   assert.match(calls[0].sql, /INSERT INTO laundry_shops/);
   assert.ok(calls[0].params.includes('Test Laundry Shop'));
+
+  assert.match(calls[1].sql, /DELETE FROM laundry_shop_services/);
+
+  assert.match(calls[2].sql, /INSERT INTO laundry_shop_services/);
+  assert.deepEqual(calls[2].params, [
+    25,
+    'Self-Service',
+    120,
+    'per load',
+    0,
+  ]);
 });
 
 test('admin shop creation rejects invalid input', async (t) => {
@@ -363,4 +409,208 @@ test('admin review moderation rejects invalid status', async (t) => {
   assert.equal(response.status, 400);
   assert.equal(data.error, 'Invalid review status.');
   assert.equal(updateCalls, 0);
+});
+
+
+test('admin can upload a shop image', async (t) => {
+  let uploadedBuffer;
+
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool, async (buffer) => {
+    uploadedBuffer = buffer;
+
+    return {
+      secure_url: 'https://res.cloudinary.com/test/shop.jpg',
+      public_id: 'find-my-laundry/shops/shop',
+    };
+  });
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+  const form = new FormData();
+
+  form.append(
+    'image',
+    new Blob(['test image content'], { type: 'image/jpeg' }),
+    'shop.jpg',
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/uploads/shop-image`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: form,
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.image, 'https://res.cloudinary.com/test/shop.jpg');
+  assert.equal(data.publicId, 'find-my-laundry/shops/shop');
+  assert.ok(Buffer.isBuffer(uploadedBuffer));
+  assert.equal(uploadedBuffer.toString(), 'test image content');
+});
+
+test('shop image upload rejects requests without an image', async (t) => {
+  const adminPool = {
+    async execute() {
+      return [[{ is_admin: 1 }], []];
+    },
+  };
+
+  const server = await createTestServer(
+    adminPool,
+    async () => {
+      throw new Error('Uploader should not be called.');
+    },
+  );
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/uploads/shop-image`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: new FormData(),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.equal(data.error, 'Please select an image to upload.');
+});
+
+test('shop image upload rejects unsupported image formats', async (t) => {
+  const adminPool = {
+    async execute() {
+      return [[{ is_admin: 1 }], []];
+    },
+  };
+
+  const server = await createTestServer(adminPool, async () => {
+    throw new Error('Uploader should not be called.');
+  });
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+  const form = new FormData();
+
+  form.append(
+    'image',
+    new Blob(['not an image'], { type: 'image/gif' }),
+    'shop.gif',
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/uploads/shop-image`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: form,
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.equal(
+    data.error,
+    'Only JPG, PNG, and WebP images are allowed.',
+  );
+});
+
+test('shop image upload rejects files larger than 5 MB', async (t) => {
+  const adminPool = {
+    async execute() {
+      return [[{ is_admin: 1 }], []];
+    },
+  };
+
+  const server = await createTestServer(adminPool, async () => {
+    throw new Error('Uploader should not be called.');
+  });
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+  const form = new FormData();
+
+  form.append(
+    'image',
+    new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], {
+      type: 'image/jpeg',
+    }),
+    'large.jpg',
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/uploads/shop-image`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: form,
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 413);
+  assert.equal(data.error, 'Image must be 5 MB or smaller.');
+});
+
+test('non-admin users cannot upload shop images', async (t) => {
+  const adminPool = {
+    async execute() {
+      return [[{ is_admin: 0 }], []];
+    },
+  };
+
+  const server = await createTestServer(
+    adminPool,
+    async () => {
+      throw new Error('Uploader should not be called.');
+    },
+  );
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'customer-123');
+  const form = new FormData();
+
+  form.append(
+    'image',
+    new Blob(['test image content'], { type: 'image/jpeg' }),
+    'shop.jpg',
+  );
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/uploads/shop-image`,
+    {
+      method: 'POST',
+      headers: { Cookie: cookie },
+      body: form,
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 403);
+  assert.equal(data.error, 'Admin access only.');
 });

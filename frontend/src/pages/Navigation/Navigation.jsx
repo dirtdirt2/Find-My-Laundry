@@ -288,53 +288,82 @@ function Navigation() {
                     </span>
 
                     <div className="shopHeader">
-                        <div className="shopIcon"></div>
+                        <div className="shopIcon">
+                            {visibleSelectedShop.image ? (
+                                <img
+                                    src={visibleSelectedShop.image}
+                                    alt={`${visibleSelectedShop.name} thumbnail`}
+                                />
+                            ) : (
+                                <MapPin size={22} color="#0369A1" />
+                            )}
+                        </div>
 
                         <div className="shopInfo">
                             <h2>{visibleSelectedShop.name}</h2>
 
-                            <p className="shopMeta">
-                                <span>★ {visibleSelectedShop.rating ?? "Rating unavailable"}</span>
-                                {" · "}
-                                {visibleSelectedShop.distance == null
-                                    ? "Distance unavailable"
-                                    : `${visibleSelectedShop.distance} km away`}
-                                {" · "}
-                                {visibleSelectedShop.openUntil
-                                    ? `Opening hours: ${visibleSelectedShop.openUntil}`
-                                    : "Opening hours unavailable"}
-                            </p>
-
-                            <p className="shopServices">
-                                {visibleSelectedShop.services.length > 0
-                                    ? visibleSelectedShop.services.join(" • ")
-                                    : "Services unavailable"}
-                            </p>
+                          <p className="shopMeta">
+                            <span>
+                                {visibleSelectedShop.rating == null
+                                    ? "New"
+                                    : `★ ${Number(visibleSelectedShop.rating).toFixed(1)}`}
+                            </span>
+                            {" · "}
+                            {visibleSelectedShop.distance == null
+                                ? "Distance unavailable"
+                                : `${visibleSelectedShop.distance} km away`}
+                            {" · "}
+                            {typeof visibleSelectedShop.isOpenNow === "boolean"
+                                ? (visibleSelectedShop.isOpenNow ? "Open Now" : "Closed")
+                                : "Hours unavailable"}
+                          </p>
                         </div>
 
                     </div>
 
-                    <div className="shopPrice">
-                        <span>PRICE:</span>
+                    <div className="shopServicePricing">
+                      <strong>Services & Pricing</strong>
 
-                        <div className="priceGroup">
-                            <strong className="priceAmount">
-                                {visibleSelectedShop.price == null
-                                    ? "Price unavailable"
-                                    : `₱${visibleSelectedShop.price}`}
-                            </strong>
+                      {visibleSelectedShop.servicePricing?.length > 0 ? (
+                          visibleSelectedShop.servicePricing.map((service) => (
+                              <div
+                                  className="shopServicePricingRow"
+                                  key={service.id ?? `${service.name}-${service.unit}`}
+                              >
+                                  <span>{service.name}</span>
 
-                            <span className="priceUnit">/kg</span>
-                        </div>
-                    </div>
+                                  <span>
+                                      PHP {Number(service.price).toFixed(2)}
+                                      {service.unit ? ` / ${service.unit}` : ""}
+                                  </span>
+                              </div>
+                          ))
+                      ) : (
+                          <p>Service pricing unavailable.</p>
+                      )}
+                  </div>
 
-                    <div className="serviceTags">
-                        {visibleSelectedShop.services.length > 0
-                            ? visibleSelectedShop.services.map((service) => (
-                                <span key={service}>{service}</span>
-                            ))
-                            : <span>General laundry</span>}
-                    </div>
+                  <div className="shopServicePricing">
+                    <strong>Services & Pricing</strong>
+
+                    {visibleSelectedShop.servicePricing?.length > 0 ? (
+                        visibleSelectedShop.servicePricing.map((service) => (
+                            <div
+                                className="shopServicePricingRow"
+                                key={service.id ?? `${service.name}-${service.unit}`}
+                            >
+                                <span>{service.name}</span>
+
+                                <span>
+                                    PHP {Number(service.price).toFixed(2)}
+                                    {service.unit ? ` / ${service.unit}` : ""}
+                                </span>
+                            </div>
+                        ))
+                    ) : (
+                        <p>Service pricing unavailable.</p>
+                    )}
+                  </div>
 
                     <button
                         className="shopDetailsButton"

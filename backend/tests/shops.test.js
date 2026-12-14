@@ -34,7 +34,13 @@ test('GET /api/shops/:id returns shop details from the database', async (t) => {
       }] : [], []];
     }
     if (sql.includes('FROM laundry_shop_services')) {
-      return [[{ id: 3, name: 'Wash per kg', price: '35.00', price_unit: 'kg' }], []];
+      return [[{
+        id: 3,
+        name: 'Wash per kg',
+        price: '35.00',
+        price_unit: 'kg',
+        display_order: 0,
+      }], []];
     }
     if (sql.includes('FROM laundry_shop_hours')) {
       return [[{
@@ -93,6 +99,7 @@ test('GET /api/shops/:id returns shop details from the database', async (t) => {
     name: 'Wash per kg',
     price: 35,
     unit: 'kg',
+    displayOrder: 0,
   }]);
   assert.deepEqual(shop.operatingHours, [{
     dayOfWeek: 1,
