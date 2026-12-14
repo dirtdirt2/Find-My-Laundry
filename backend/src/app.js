@@ -7,6 +7,8 @@ import authRoutes from './routes/auth.routes.js';
 import { createAdminRouter } from './routes/admin.routes.js';
 import { createProfileRouter } from './routes/profile.routes.js';
 import { createShopRouter } from './routes/shops.routes.js';
+import { createReviewRouter } from './routes/reviews.routes.js';
+import { createOrdersRouter } from './routes/orders.routes.js';
 
 import { sessionMiddleware } from './config/session.js';
 import { requireAuth } from './middleware/require-auth.js';
@@ -78,6 +80,8 @@ app.use('/api/profile', createProfileRouter({ pool, requireAuth }));
 
 app.use('/api/admin', createAdminRouter(pool));
 app.use('/api/shops', createShopRouter(pool));
+app.use('/api/shops', createReviewRouter({ pool, requireAuth }));
+app.use('/api/orders', createOrdersRouter({ pool, requireAuth }));
 
 app.use(notFoundHandler);
 app.use(errorHandler);

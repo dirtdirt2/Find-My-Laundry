@@ -6,6 +6,7 @@ import {
   SlidersHorizontal,
   UserRound,
   LayoutDashboard,
+  ClipboardList,
 } from 'lucide-react';
 import LaundryCard from '../../components/LaundryCard';
 import { getCurrentUser, getLaundryShops } from '../../services/api.js';
@@ -85,6 +86,15 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-3">
+            <a
+              href="/orders"
+              aria-label="View my laundry status"
+              title="My Laundry Status"
+              className="text-slate-700 hover:text-sky-600 transition-colors"
+            >
+              <ClipboardList className="w-5 h-5" />
+            </a>
+
             <a
               href="/navigation"
               className="flex items-center gap-1.5 bg-sky-50 text-sky-600 px-3 py-2 rounded-full text-xs font-semibold hover:bg-sky-100 transition-colors"

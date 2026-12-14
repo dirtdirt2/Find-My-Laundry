@@ -50,6 +50,35 @@ export function getLaundryShop(id) {
   return request(`/shops/${encodeURIComponent(id)}`);
 }
 
+// Customer reviews and laundry-order tracking APIs
+export function getMyShopReview(shopId) {
+  return request(`/shops/${encodeURIComponent(shopId)}/reviews/mine`);
+}
+
+export function createShopReview(shopId, review) {
+  return request(`/shops/${encodeURIComponent(shopId)}/reviews`, {
+    method: 'POST',
+    body: JSON.stringify(review),
+  });
+}
+
+export function updateMyShopReview(shopId, review) {
+  return request(`/shops/${encodeURIComponent(shopId)}/reviews/mine`, {
+    method: 'PUT',
+    body: JSON.stringify(review),
+  });
+}
+
+export function deleteMyShopReview(shopId) {
+  return request(`/shops/${encodeURIComponent(shopId)}/reviews/mine`, {
+    method: 'DELETE',
+  });
+}
+
+export function getMyLaundryOrders() {
+  return request('/orders');
+}
+
 // Registration and email verification API
 export function registerAccount(values) {
   return request('/auth/register', {
