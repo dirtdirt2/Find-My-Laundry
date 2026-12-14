@@ -150,12 +150,32 @@ export default function AdminPage() {
       {screen === 'home' && (
         <>
           <header className="admin-header">
-            <div className="admin-brand"><span className="admin-brand-icon"><WashingMachine size={20} /></span>
-              <div><strong>Find My Laundry</strong><small>Naga City · Admin</small></div>
+            <div className="admin-brand">
+              <span className="admin-brand-icon"><WashingMachine size={20} /></span>
+              <div>
+                <strong>Find My Laundry</strong>
+                <small>Naga City · Admin</small>
+              </div>
             </div>
-            <button className="admin-icon-button" aria-label="Notifications" onClick={() => setScreen('reviews')}>
-              <Bell size={19} />{pendingCount > 0 && <i />}
-            </button>
+
+            <div className="admin-header-actions">
+              <button
+                className="admin-back-app"
+                onClick={() => window.location.assign('/')}
+              >
+                <ArrowLeft size={15} />
+                <span>Back to App</span>
+              </button>
+
+              <button
+                className="admin-icon-button"
+                aria-label="Notifications"
+                onClick={() => setScreen('reviews')}
+              >
+                <Bell size={19} />
+                {pendingCount > 0 && <i />}
+              </button>
+            </div>
           </header>
           <section className="admin-home-content">
             <h1>Manage laundry shops</h1>

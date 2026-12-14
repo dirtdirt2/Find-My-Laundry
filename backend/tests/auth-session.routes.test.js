@@ -34,7 +34,11 @@ async function createTestServer(loginUser) {
   });
 
   app.post('/api/auth/login', createLoginController(loginUser));
-  app.use('/api/auth', createAuthSessionRouter());
+  const testPool = {
+    execute: async () => [[{ is_admin: 0 }]],
+  };
+
+  app.use('/api/auth', createAuthSessionRouter(testPool));
   app.use(errorHandler);
 
   const server = app.listen(0, '127.0.0.1');
