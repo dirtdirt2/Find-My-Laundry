@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   location VARCHAR(160) NOT NULL DEFAULT '',
   terms_accepted_at DATETIME(3) NOT NULL,
   email_verified TINYINT(1) NOT NULL DEFAULT 0,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
+  account_role ENUM('customer', 'shop_owner', 'admin') NOT NULL DEFAULT 'customer',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   UNIQUE KEY uq_users_email (email),
@@ -42,11 +44,15 @@ CREATE TABLE IF NOT EXISTS laundry_shops (
   latitude DECIMAL(10, 8) NULL,
   longitude DECIMAL(11, 8) NULL,
   phone_number VARCHAR(25) NULL,
+  owner_user_id CHAR(36) NULL,
   description TEXT NOT NULL,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY idx_laundry_shops_active_name (is_active, name),
-  CONSTRAINT chk_laundry_shops_active CHECK (is_active IN (0, 1))
+  CONSTRAINT chk_laundry_shops_active CHECK (is_active IN (0, 1)),
+  KEY idx_laundry_shops_owner (owner_user_id),
+  CONSTRAINT fk_laundry_shops_owner FOREIGN KEY (owner_user_id)
+    REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS laundry_shop_services (
@@ -83,16 +89,37 @@ CREATE TABLE IF NOT EXISTS laundry_shop_hours (
 CREATE TABLE IF NOT EXISTS laundry_shop_reviews (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   shop_id INT UNSIGNED NOT NULL,
+  reviewer_id CHAR(36) NULL,
   reviewer_name VARCHAR(100) NOT NULL,
   rating TINYINT UNSIGNED NOT NULL,
   comment TEXT NOT NULL,
   is_visible TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY idx_laundry_shop_reviews_shop_visible_created (shop_id, is_visible, created_at),
+  UNIQUE KEY uq_laundry_shop_reviews_shop_reviewer (shop_id, reviewer_id),
   CONSTRAINT fk_laundry_shop_reviews_shop FOREIGN KEY (shop_id)
     REFERENCES laundry_shops(id) ON DELETE CASCADE,
+  CONSTRAINT fk_laundry_shop_reviews_reviewer FOREIGN KEY (reviewer_id)
+    REFERENCES users(id) ON DELETE SET NULL,
   CONSTRAINT chk_laundry_shop_reviews_rating CHECK (rating BETWEEN 1 AND 5),
   CONSTRAINT chk_laundry_shop_reviews_visible CHECK (is_visible IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS laundry_orders (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  order_number VARCHAR(32) NOT NULL,
+  customer_id CHAR(36) NOT NULL,
+  shop_id INT UNSIGNED NOT NULL,
+  status ENUM('pending', 'washing', 'ready_for_pickup') NOT NULL DEFAULT 'pending',
+  submitted_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uq_laundry_orders_order_number (order_number),
+  KEY idx_laundry_orders_customer_submitted (customer_id, submitted_at),
+  KEY idx_laundry_orders_shop_status (shop_id, status),
+  CONSTRAINT fk_laundry_orders_customer FOREIGN KEY (customer_id)
+    REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_laundry_orders_shop FOREIGN KEY (shop_id)
+    REFERENCES laundry_shops(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Demonstration records only. Replace these with verified shop information before launch.

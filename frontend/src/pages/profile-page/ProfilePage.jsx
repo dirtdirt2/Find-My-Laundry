@@ -433,6 +433,7 @@ export default function ProfilePage() {
         </div>
 
         <footer className="profile-footer">
+          <a href="/orders">View my laundry status</a>
           <a href="/">Back to laundry shops</a>
         </footer>
       </div>

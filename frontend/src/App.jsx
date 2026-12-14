@@ -5,6 +5,8 @@ import ProfilePage from './pages/profile-page/ProfilePage.jsx';
 import LoginPage from './pages/login-page/LoginPage.jsx';
 import Navigation from './pages/Navigation/Navigation.jsx';
 import LaundryShopDetailPage from './pages/laundryshopdetail/customer/LaundryShopDetailPage.jsx';
+import AdminPage from './pages/admin-page/AdminPage.jsx';
+import OrdersPage from './pages/orders-page/OrdersPage.jsx';
 
 export default function App() {
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
@@ -15,6 +17,8 @@ export default function App() {
     '/register': RegisterPage,
     '/profile': ProfilePage,
     '/navigation': Navigation,
+    '/admin': AdminPage,
+    '/orders': OrdersPage,
   };
 
   const ActivePage = pages[currentPath] || HomePage;
