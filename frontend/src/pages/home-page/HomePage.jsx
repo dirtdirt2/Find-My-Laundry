@@ -91,6 +91,8 @@ export default function HomePage() {
             >
               <MapPin className="w-3.5 h-3.5" />
               Find Nearby
+            </a>
+
               {isAdmin && (
                 <a
                   href="/admin"
@@ -102,7 +104,6 @@ export default function HomePage() {
                   <span>Admin</span>
                 </a>
               )}
-            </a>
 
             <a
               href="/profile"
