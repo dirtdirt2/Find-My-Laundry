@@ -50,6 +50,7 @@ test('customers can submit a 1-5 star review using their authenticated identity'
           reviewer_name: 'Jamie Customer',
           rating: 5,
           comment: 'Great service.',
+          is_visible: 0,
           created_at: '2026-12-01T10:00:00.000Z',
         }], []];
       }
@@ -79,6 +80,8 @@ test('customers can submit a 1-5 star review using their authenticated identity'
     rating: 5,
     comment: 'Great service.',
     createdAt: '2026-12-01T10:00:00.000Z',
+    isVisible: false,
+    status: 'pending',
   });
   assert.deepEqual(calls[2].params, [
     7,
@@ -87,6 +90,7 @@ test('customers can submit a 1-5 star review using their authenticated identity'
     5,
     'Great service.',
   ]);
+  assert.match(calls[2].sql, /VALUES\s*\(\?,\s*\?,\s*\?,\s*\?,\s*\?,\s*0\)/i);
 });
 
 test('review routes reject unauthenticated review submissions', async (t) => {
@@ -178,10 +182,12 @@ test('duplicate customer reviews return conflict', async (t) => {
 
 test('customers can only edit their own review', async (t) => {
   let updateParams;
+  let updateSql;
   const pool = {
     async execute(sql, params) {
       if (sql.includes('UPDATE laundry_shop_reviews')) {
         updateParams = params;
+        updateSql = sql;
         return [{ affectedRows: 0 }, []];
       }
       if (sql.includes('FROM laundry_shop_reviews')) return [[], []];
@@ -199,6 +205,7 @@ test('customers can only edit their own review', async (t) => {
 
   assert.equal(response.status, 404);
   assert.deepEqual(updateParams, [3, 'Updated.', 7, 'user-123']);
+  assert.match(updateSql, /is_visible\s*=\s*0/i);
 });
 
 test('customers can update their own review even when the submitted values are unchanged', async (t) => {
@@ -213,6 +220,7 @@ test('customers can update their own review even when the submitted values are u
           reviewer_name: 'Jamie Customer',
           rating: 5,
           comment: 'Great service.',
+          is_visible: 0,
           created_at: '2026-12-01T10:00:00.000Z',
         }], []];
       }
@@ -231,4 +239,6 @@ test('customers can update their own review even when the submitted values are u
 
   assert.equal(response.status, 200);
   assert.equal(data.review.rating, 5);
+  assert.equal(data.review.isVisible, false);
+  assert.equal(data.review.status, 'pending');
 });

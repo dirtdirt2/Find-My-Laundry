@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import http from 'node:http';
 
-import { createShopRouter } from '../src/routes/shops.routes.js';
+import {
+  createShopRouter,
+  isShopOpenNow,
+} from '../src/routes/shops.routes.js';
+
 import {
   errorHandler,
   notFoundHandler,
@@ -73,23 +77,104 @@ function createShopRow(overrides = {}) {
   };
 }
 
+function createOperatingHours(overrides = {}) {
+  return Array.from({ length: 7 }, (_, dayOfWeek) => ({
+    dayOfWeek,
+    opensAt: '08:00',
+    closesAt: '20:00',
+    isClosed: false,
+    ...overrides[dayOfWeek],
+  }));
+}
+
+test('isShopOpenNow returns true during regular operating hours', () => {
+  const hours = createOperatingHours();
+
+  // Monday, December 14, 2026, at 10:00 AM in the Philippines.
+  const now = new Date('2026-12-14T02:00:00.000Z');
+
+  assert.equal(isShopOpenNow(hours, now), true);
+});
+
+test('isShopOpenNow returns false before opening time', () => {
+  const hours = createOperatingHours();
+
+  // Monday at 7:59 AM in the Philippines.
+  const now = new Date('2026-12-13T23:59:00.000Z');
+
+  assert.equal(isShopOpenNow(hours, now), false);
+});
+
+test('isShopOpenNow returns false at closing time', () => {
+  const hours = createOperatingHours();
+
+  // Monday at 8:00 PM in the Philippines.
+  const now = new Date('2026-12-14T12:00:00.000Z');
+
+  assert.equal(isShopOpenNow(hours, now), false);
+});
+
+test('isShopOpenNow handles overnight operating hours', () => {
+  const hours = createOperatingHours({
+    1: {
+      opensAt: '22:00',
+      closesAt: '02:00',
+    },
+  });
+
+  // Tuesday at 1:00 AM in the Philippines.
+  const now = new Date('2026-12-14T17:00:00.000Z');
+
+  assert.equal(isShopOpenNow(hours, now), true);
+});
+
+test('isShopOpenNow returns false when the schedule is incomplete', () => {
+  const hours = createOperatingHours().slice(0, 6);
+
+  const now = new Date('2026-12-14T02:00:00.000Z');
+
+  assert.equal(isShopOpenNow(hours, now), false);
+});
+
 test('GET /api/shops returns laundry shops with correctly formatted data', async (t) => {
   const calls = [];
 
-  const shopPool = {
-    async execute(sql, params) {
-      calls.push({ sql, params });
+    const shopPool = {
+      async execute(sql, params) {
+        calls.push({ sql, params });
 
-      return [[
-        createShopRow(),
-        createShopRow({
-          id: 2,
-          name: 'Seoul Hanger Laundry Shop',
-          services: '{"invalid":"format"}',
-        }),
-      ], []];
-    },
-  };
+        if (/FROM laundry_shops/.test(sql)) {
+          return [[
+            createShopRow(),
+            createShopRow({
+              id: 2,
+              name: 'Seoul Hanger Laundry Shop',
+              services: '{"invalid":"format"}',
+            }),
+          ], []];
+        }
+
+        if (/FROM laundry_shop_services/.test(sql)) {
+          return [[], []];
+        }
+
+        if (/FROM laundry_shop_hours/.test(sql)) {
+          return [[], []];
+        }
+
+        if (/FROM laundry_shop_reviews/.test(sql)) {
+          return [[
+            {
+              shop_id: 1,
+              review_count: 2,
+              average_rating: '4.8',
+            },
+          ], []];
+        }
+
+        throw new Error(`Unexpected SQL: ${sql}`);
+      },
+    };
 
   const server = await createTestServer(shopPool);
   t.after(() => server.close());
@@ -100,24 +185,55 @@ test('GET /api/shops returns laundry shops with correctly formatted data', async
   assert.equal(response.status, 200);
   assert.equal(data.shops.length, 2);
 
-  assert.deepEqual(data.shops[0], {
-    id: 1,
-    name: 'Wash Your Problems',
-    rating: 4.4,
-    services: ['Self-Service', 'Full-Service'],
-    price: 120,
-    distance: 0.2,
-    openUntil: '11 PM',
-    image: 'https://example.com/laundry.jpg',
-    address: 'Naga City, Camarines Sur',
-    description: 'Sample laundry shop.',
-    latitude: null,
-    longitude: null,
-  });
+    assert.deepEqual(data.shops[0], {
+      id: 1,
+      name: 'Wash Your Problems',
+      rating: 4.8,
+      services: ['Self-Service', 'Full-Service'],
+      price: 120,
+      distance: 0.2,
+      openUntil: '11 PM',
+      image: 'https://example.com/laundry.jpg',
+      address: 'Naga City, Camarines Sur',
+      description: 'Sample laundry shop.',
+      latitude: null,
+      longitude: null,
+      servicePricing: [
+        {
+          id: null,
+          name: 'Self-Service',
+          price: 120,
+          unit: 'per load',
+          displayOrder: 0,
+        },
+        {
+          id: null,
+          name: 'Full-Service',
+          price: 120,
+          unit: 'per load',
+          displayOrder: 1,
+        },
+      ],
+      operatingHours: [],
+      reviewSummary: {
+        averageRating: 4.8,
+        reviewCount: 2,
+      },
+      isOpenNow: false,
+    });
 
   assert.deepEqual(data.shops[1].services, []);
+  assert.equal(data.shops[1].rating, null);
+  assert.deepEqual(data.shops[1].servicePricing, []);
+  assert.deepEqual(data.shops[1].operatingHours, []);
+  assert.deepEqual(data.shops[1].reviewSummary, {
+    averageRating: null,
+    reviewCount: 0,
+  });
+  assert.equal(data.shops[1].isOpenNow, false);
   assert.match(calls[0].sql, /WHERE is_active = 1/);
 });
+
 
 test('GET /api/shops/:id returns one laundry shop', async (t) => {
   const calls = [];
@@ -125,7 +241,60 @@ test('GET /api/shops/:id returns one laundry shop', async (t) => {
   const shopPool = {
     async execute(sql, params) {
       calls.push({ sql, params });
-      return [[createShopRow({ id: 7 })], []];
+
+      if (/FROM laundry_shops/.test(sql)) {
+        return [[createShopRow({
+          id: 7,
+          phone_number: '09123456789',
+        })], []];
+      }
+
+      if (/FROM laundry_shop_services/.test(sql)) {
+        return [[
+          {
+            id: 11,
+            name: 'Self-Service',
+            price: '120.00',
+            price_unit: 'per load',
+            display_order: 0,
+          },
+          {
+            id: 12,
+            name: 'Dry Cleaning',
+            price: '250.00',
+            price_unit: 'per item',
+            display_order: 1,
+          },
+        ], []];
+      }
+
+      if (/FROM laundry_shop_hours/.test(sql)) {
+        return [Array.from({ length: 7 }, (_, day) => ({
+          day_of_week: day,
+          opens_at: '08:00:00',
+          closes_at: '20:00:00',
+          is_closed: 0,
+        })), []];
+      }
+
+      if (/COUNT\(\*\) AS review_count/.test(sql)) {
+        return [[{
+          review_count: 2,
+          average_rating: '4.5',
+        }], []];
+      }
+
+      if (/FROM laundry_shop_reviews/.test(sql)) {
+        return [[{
+          id: 21,
+          reviewer_name: 'Test Customer',
+          rating: 5,
+          comment: 'Great laundry service!',
+          created_at: '2026-12-14T08:00:00.000Z',
+        }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
     },
   };
 
@@ -138,6 +307,41 @@ test('GET /api/shops/:id returns one laundry shop', async (t) => {
   assert.equal(response.status, 200);
   assert.equal(data.shop.id, 7);
   assert.equal(data.shop.name, 'Wash Your Problems');
+  assert.equal(data.shop.rating, 4.5);
+  assert.equal(data.shop.phone, '09123456789');
+
+  assert.deepEqual(data.shop.services, [
+    'Self-Service',
+    'Dry Cleaning',
+  ]);
+
+  assert.deepEqual(data.shop.servicePricing, [
+    {
+      id: 11,
+      name: 'Self-Service',
+      price: 120,
+      unit: 'per load',
+      displayOrder: 0,
+    },
+    {
+      id: 12,
+      name: 'Dry Cleaning',
+      price: 250,
+      unit: 'per item',
+      displayOrder: 1,
+    },
+  ]);
+
+  assert.equal(data.shop.operatingHours.length, 7);
+  assert.deepEqual(data.shop.reviewSummary, {
+    averageRating: 4.5,
+    reviewCount: 2,
+  });
+
+  assert.equal(data.shop.reviews.length, 1);
+  assert.equal(data.shop.reviews[0].rating, 5);
+  assert.equal(typeof data.shop.isOpenNow, 'boolean');
+
   assert.deepEqual(calls[0].params, [7]);
 });
 

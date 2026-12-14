@@ -11,8 +11,9 @@ export function filterLaundryShops(shops, activeCategory, searchQuery) {
   return shops.filter((shop) => {
     const matchesCategory =
       activeCategory === 'All' ||
-      (activeCategory === 'Open Now' && Boolean(shop.openUntil)) ||
-      shop.services.includes(activeCategory);
+      (activeCategory === 'Open Now' && shop.isOpenNow === true) ||
+      (activeCategory !== 'Open Now' &&
+        shop.services.includes(activeCategory));
 
     const matchesSearch = shop.name
       .toLowerCase()

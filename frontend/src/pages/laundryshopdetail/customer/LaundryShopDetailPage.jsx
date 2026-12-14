@@ -102,7 +102,11 @@ export default function LaundryShopDetailPage({ shopId }) {
       setReviewRating(response.review.rating);
       setReviewComment(response.review.comment);
       setIsEditingReview(false);
-      setReviewNotice(myReview ? 'Your review was updated.' : 'Your review was submitted.');
+      setReviewNotice(
+        myReview
+          ? 'Your review was updated and is awaiting admin approval.'
+          : 'Your review was submitted and is awaiting admin approval.'
+      );
 
       try {
         await refreshShop();
@@ -182,12 +186,27 @@ export default function LaundryShopDetailPage({ shopId }) {
                 />
               )}
               <div className="space-y-3 p-5">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-xl font-bold text-slate-900">{shop.name}</h2>
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-sm font-semibold text-slate-800">
-                    {shop.reviewSummary.averageRating ?? 'New'}
-                    <Star className="h-4 w-4 fill-amber-400 stroke-amber-400" />
-                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-sm font-semibold text-slate-800">
+                      {shop.rating == null ? 'New' : Number(shop.rating).toFixed(1)}
+                      {shop.rating != null && (
+                        <Star className="h-4 w-4 fill-amber-400 stroke-amber-400" />
+                      )}
+                    </span>
+
+                    {typeof shop.isOpenNow === 'boolean' && (
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        shop.isOpenNow
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}>
+                        {shop.isOpenNow ? 'Open Now' : 'Closed'}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <p className="flex items-center gap-2 text-sm text-slate-600">
                   <MapPin className="h-4 w-4 shrink-0 text-rose-500" />
@@ -267,6 +286,16 @@ export default function LaundryShopDetailPage({ shopId }) {
               </div>
               {myReview && !isEditingReview && (
                 <div className="mb-4 flex flex-wrap gap-2">
+                  <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+                    <span className="font-semibold">
+                      {myReview.status === 'published' ? 'Published' : 'Pending approval'}
+                    </span>
+                    <p className="mt-1">
+                      {myReview.status === 'published'
+                        ? 'Your review is visible to other customers.'
+                        : 'Your review is only visible to you until an admin approves it.'}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={beginEditingReview}
