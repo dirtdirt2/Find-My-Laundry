@@ -158,9 +158,10 @@ test('migration runner applies pending migrations only once', async (t) => {
   await runMigrations(fakePool);
   await runMigrations(fakePool);
 
-  assert.equal(appliedMigrations.size, 2);
+  assert.equal(appliedMigrations.size, 3);
   assert.ok(appliedMigrations.has('001_add_laundry_shop_coordinates'));
   assert.ok(appliedMigrations.has('002_add_laundry_shop_details'));
+  assert.ok(appliedMigrations.has('003_add_admin_and_reviews'));
 
   assert.equal(executions.filter(
     (entry) => entry.sql.includes('UPDATE laundry_shops'),

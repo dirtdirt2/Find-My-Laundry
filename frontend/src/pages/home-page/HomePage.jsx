@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
-import { MapPin, Bell, Search, SlidersHorizontal, UserRound } from 'lucide-react';
+import {
+  MapPin,
+  Bell,
+  Search,
+  SlidersHorizontal,
+  UserRound,
+  LayoutDashboard,
+} from 'lucide-react';
 import LaundryCard from '../../components/LaundryCard';
-import { getLaundryShops } from '../../services/api.js';
+import { getCurrentUser, getLaundryShops } from '../../services/api.js';
 import {
   LAUNDRY_CATEGORIES,
   filterLaundryShops,
@@ -14,6 +21,7 @@ export default function HomePage() {
   const [shops, setShops] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -30,6 +38,27 @@ export default function HomePage() {
       })
       .finally(() => {
         if (isActive) setIsLoading(false);
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isActive = true;
+
+    getCurrentUser()
+      .then((response) => {
+        if (isActive) {
+          setIsAdmin(
+            response.authenticated === true &&
+            response.user?.is_admin === true
+          );
+        }
+      })
+      .catch(() => {
+        if (isActive) setIsAdmin(false);
       });
 
     return () => {
@@ -63,6 +92,18 @@ export default function HomePage() {
               <MapPin className="w-3.5 h-3.5" />
               Find Nearby
             </a>
+
+              {isAdmin && (
+                <a
+                  href="/admin"
+                  aria-label="Admin Dashboard"
+                  title="Admin Dashboard"
+                  className="flex items-center gap-1.5 bg-sky-600 text-white px-3 py-2 rounded-full text-xs font-semibold hover:bg-sky-700 transition-colors whitespace-nowrap"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </a>
+              )}
 
             <a
               href="/profile"

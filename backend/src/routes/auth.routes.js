@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
 import { createLoginController } from '../controllers/auth.controller.js';
@@ -48,7 +48,7 @@ async function issueOtp(connection, userId) {
 router.post('/login', loginValidator, login);
 
 
-router.use(createAuthSessionRouter());
+router.use(createAuthSessionRouter(pool));
 
 
 router.post('/register', async (req, res, next) => {

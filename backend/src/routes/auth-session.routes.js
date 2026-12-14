@@ -1,16 +1,34 @@
-﻿import { Router } from 'express';
+﻿
+import { Router } from 'express';
 import { requireAuth } from '../middleware/require-auth.js';
 
-export function createAuthSessionRouter() {
+export function createAuthSessionRouter(pool) {
   const router = Router();
 
-  router.get('/me', requireAuth, (req, res) => {
-    return res.json({
-      authenticated: true,
-      user: {
-        id: req.user.id,
-      },
-    });
+  router.get('/me', requireAuth, async (req, res, next) => {
+    try {
+      const [rows] = await pool.execute(
+        'SELECT is_admin FROM users WHERE id = ?',
+        [req.user.id],
+      );
+
+      if (!rows.length) {
+        return res.status(404).json({
+          authenticated: false,
+          message: 'User account not found.',
+        });
+      }
+
+      return res.json({
+        authenticated: true,
+        user: {
+          id: req.user.id,
+          is_admin: Boolean(rows[0].is_admin),
+        },
+      });
+    } catch (error) {
+      return next(error);
+    }
   });
 
   router.post('/logout', (req, res, next) => {
