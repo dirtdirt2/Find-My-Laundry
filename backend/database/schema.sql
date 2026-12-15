@@ -121,20 +121,3 @@ CREATE TABLE IF NOT EXISTS laundry_orders (
   CONSTRAINT fk_laundry_orders_shop FOREIGN KEY (shop_id)
     REFERENCES laundry_shops(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Demonstration records only. Replace these with verified shop information before launch.
-INSERT IGNORE INTO laundry_shops
-  (id, name, rating, services, price, distance, open_until, image_url, address, description, is_active)
-VALUES
-  (1, 'Wash Your Problems', 4.4, JSON_ARRAY('Self-Service', 'Full-Service'), 120.00, 0.20, '11 PM',
-   'https://images.unsplash.com/photo-1545173168-9f1947eebb7f?q=80&w=600&auto=format&fit=crop',
-   'Naga City, Camarines Sur',
-   'Sample laundry shop listing for local development. Confirm business information before publishing.', 1),
-  (2, 'Seoul Hanger Laundry Shop', 4.1, JSON_ARRAY('Full-Service'), 110.00, 0.50, '7 PM',
-   'https://images.unsplash.com/photo-1517677208171-0bc6725a3e60?q=80&w=600&auto=format&fit=crop',
-   'Naga City, Camarines Sur',
-   'Sample laundry shop listing for local development. Confirm business information before publishing.', 1),
-  (3, 'Superbubbles Laundry Services', 4.4, JSON_ARRAY('Self-Service', 'Full-Service'), 150.00, 1.60, '9 PM',
-   'https://images.unsplash.com/photo-1521656693074-0ef32e80a5d5?q=80&w=600&auto=format&fit=crop',
-   'Naga City, Camarines Sur',
-   'Sample laundry shop listing for local development. Confirm business information before publishing.', 1);

@@ -1,3 +1,4 @@
+
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,9 +9,8 @@ const backendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const schemaPath = resolve(backendRoot, 'database/schema.sql');
 
 /**
- * Applies idempotent CREATE TABLE and sample INSERT statements.
- * For future structural changes, create ordered migration files rather than
- * editing an already-applied schema and assuming CREATE TABLE will update it.
+ * Applies the base database schema and ordered migrations.
+ * Demo data is managed separately through the development-only seed script.
  */
 export async function initializeDatabase() {
   const schema = await readFile(schemaPath, 'utf8');
@@ -31,5 +31,5 @@ export async function initializeDatabase() {
 
   await runMigrations(pool);
 
-  console.info('[database] MySQL schema and migrations ready; sample shops seeded if missing.');
+  console.info('[database] MySQL schema and migrations ready.');
 }
