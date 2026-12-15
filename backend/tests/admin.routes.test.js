@@ -145,7 +145,20 @@ test('admin can retrieve laundry shops and reviews', async (t) => {
 
     if (/FROM laundry_shop_hours/.test(sql)) {
       assert.deepEqual(params, [1]);
-      return [[], []];
+      return [[
+        {
+          dayOfWeek: 0,
+          opensAt: '07:00:00',
+          closesAt: '21:00:00',
+          isClosed: 0,
+        },
+        {
+          dayOfWeek: 1,
+          opensAt: null,
+          closesAt: null,
+          isClosed: 1,
+        },
+      ], []];
     }
 
     throw new Error(`Unexpected SQL execute: ${sql}`);
@@ -207,6 +220,12 @@ test('admin can retrieve laundry shops and reviews', async (t) => {
   assert.equal(shopsData.shops[0].price, 120);
   assert.equal(shopsData.shops[0].isActive, true);
   assert.deepEqual(shopsData.shops[0].services, ['Self-Service']);
+  assert.equal(shopsData.shops[0].operatingHours.length, 7);
+  assert.equal(shopsData.shops[0].operatingHours[0].opensAt, '07:00');
+  assert.equal(shopsData.shops[0].operatingHours[0].closesAt, '21:00');
+  assert.equal(shopsData.shops[0].operatingHours[0].isClosed, false);
+  assert.equal(shopsData.shops[0].operatingHours[1].opensAt, null);
+  assert.equal(shopsData.shops[0].operatingHours[1].isClosed, true);
 
   const reviewsResponse = await fetch(
     `${server.baseUrl}/api/admin/reviews`,
