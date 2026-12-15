@@ -958,6 +958,12 @@ export function createAdminRouter(
           return hours
             ? {
                 ...hours,
+                opensAt: hours.opensAt
+                  ? String(hours.opensAt).slice(0, 5)
+                  : null,
+                closesAt: hours.closesAt
+                  ? String(hours.closesAt).slice(0, 5)
+                  : null,
                 isClosed: Boolean(hours.isClosed),
               }
             : {
