@@ -234,6 +234,46 @@ test('GET /api/shops returns laundry shops with correctly formatted data', async
   assert.match(calls[0].sql, /WHERE is_active = 1/);
 });
 
+test('GET /api/shops/claimable returns only active unowned shops', async (t) => {
+  const calls = [];
+
+  const shopPool = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+
+      if (/FROM laundry_shops/.test(sql)) {
+        return [[
+          createShopRow({
+            id: 5,
+            name: 'Available Laundry Shop',
+          }),
+        ], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(shopPool);
+  t.after(() => server.close());
+
+  const response = await fetch(`${server.baseUrl}/claimable`);
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.shops.length, 1);
+  assert.equal(data.shops[0].id, 5);
+  assert.equal(data.shops[0].name, 'Available Laundry Shop');
+
+  assert.match(calls[0].sql, /is_active\s*=\s*1/i);
+  assert.match(calls[0].sql, /owner_user_id\s+IS\s+NULL/i);
+  assert.deepEqual(calls[0].params ?? [], []);
+
+  assert.equal(
+    Object.hasOwn(data.shops[0], 'owner_user_id'),
+    false,
+  );
+});
 
 test('GET /api/shops/:id returns one laundry shop', async (t) => {
   const calls = [];

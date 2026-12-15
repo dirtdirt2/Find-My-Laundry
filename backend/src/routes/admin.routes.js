@@ -4,7 +4,7 @@ import { requireAuth } from '../middleware/require-auth.js';
 import multer from 'multer';
 import cloudinary from '../config/cloudinary.js';
 
-function readShop(body = {}) {
+export function readShop(body = {}) {
   const text = (value, max) => String(value ?? '').trim().slice(0, max);
   const coord = (value) => (
     value === '' || value == null ? null : Number(value)
@@ -241,10 +241,29 @@ function uploadShopImageToCloudinary(buffer) {
   });
 }
 
+function createEvidenceDownloadUrl(publicId, format) {
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+
+  return cloudinary.utils.private_download_url(
+    publicId,
+    format,
+    {
+      resource_type: 'raw',
+      type: 'authenticated',
+      expires_at: expiresAt,
+      attachment: true,
+    },
+  );
+}
+
 export function createAdminRouter(
   pool,
-  { uploadImage = uploadShopImageToCloudinary } = {},
+  {
+    uploadImage = uploadShopImageToCloudinary,
+    generateEvidenceDownloadUrl = createEvidenceDownloadUrl,
+  } = {},
 ) {
+
   const router = Router();
 
   const run = async (res, sql, values, table = null) => {
@@ -279,6 +298,551 @@ export function createAdminRouter(
     return next();
   });
 
+    router.get(
+      '/owner-applications/:id/documents/:documentId/download',
+      async (req, res, next) => {
+        try {
+          const applicationId = Number(req.params.id);
+          const documentId = Number(req.params.documentId);
+
+          if (
+            !Number.isSafeInteger(applicationId)
+            || applicationId <= 0
+            || !Number.isSafeInteger(documentId)
+            || documentId <= 0
+          ) {
+            return res.status(400).json({
+              error: 'Invalid application or document ID.',
+            });
+          }
+
+          const [rows] = await pool.execute(
+            `SELECT
+              cloudinary_public_id,
+              resource_type,
+              delivery_type,
+              file_format
+            FROM laundry_shop_owner_application_documents
+            WHERE id = ?
+              AND application_id = ?
+            LIMIT 1`,
+            [documentId, applicationId],
+          );
+
+          if (!rows.length) {
+            return res.status(404).json({
+              error: 'Evidence document not found.',
+            });
+          }
+
+          const document = rows[0];
+
+          if (
+            document.resource_type !== 'raw'
+            || document.delivery_type !== 'authenticated'
+            || !['pdf', 'jpg', 'png', 'webp'].includes(
+              String(document.file_format).toLowerCase(),
+            )
+            || !document.cloudinary_public_id
+          ) {
+            return res.status(500).json({
+              error: 'Evidence document metadata is invalid.',
+            });
+          }
+
+          const downloadUrl = generateEvidenceDownloadUrl(
+            document.cloudinary_public_id,
+            document.file_format,
+          );
+
+          if (
+            typeof downloadUrl !== 'string'
+            || !downloadUrl.startsWith('https://')
+          ) {
+            throw new Error('Cloudinary generated an invalid download URL.');
+          }
+
+          return res.json({
+            downloadUrl,
+            expiresIn: 300,
+          });
+        } catch (error) {
+          return next(error);
+        }
+      },
+    );
+
+    router.get('/owner-applications', async (req, res, next) => {
+      try {
+        const allowedStatuses = [
+          'pending',
+          'under_review',
+          'approved',
+          'rejected',
+          'withdrawn',
+        ];
+
+        const status = String(req.query.status ?? '').trim();
+
+        if (status && !allowedStatuses.includes(status)) {
+          return res.status(400).json({
+            error: 'Invalid application status filter.',
+          });
+        }
+
+        const values = [];
+
+        let statusCondition = '';
+
+        if (status) {
+          statusCondition = 'WHERE a.status = ?';
+          values.push(status);
+        }
+
+        const [applications] = await pool.execute(
+          `SELECT
+            a.id,
+            a.applicant_user_id,
+            a.application_type,
+            a.shop_id,
+            a.proposed_shop_data,
+            a.status,
+            a.created_at,
+            a.updated_at,
+            a.reviewed_at,
+            u.full_name AS applicant_name,
+            u.email AS applicant_email,
+            u.phone_number AS applicant_phone,
+            s.name AS shop_name,
+            (
+              SELECT COUNT(*)
+              FROM laundry_shop_owner_application_documents d
+              WHERE d.application_id = a.id
+            ) AS document_count
+          FROM laundry_shop_owner_applications a
+          JOIN users u
+            ON u.id = a.applicant_user_id
+          LEFT JOIN laundry_shops s
+            ON s.id = a.shop_id
+          ${statusCondition}
+          ORDER BY
+            CASE WHEN a.status IN ('pending', 'under_review')
+              THEN 0 ELSE 1 END,
+            a.created_at ASC,
+            a.id ASC`,
+          values,
+        );
+
+        return res.json({
+          applications: applications.map((application) => ({
+            ...application,
+            documentCount: Number(application.document_count),
+          })),
+        });
+      } catch (error) {
+        return next(error);
+      }
+    });
+
+        router.get('/owner-applications/:id', async (req, res, next) => {
+          try {
+            const id = Number(req.params.id);
+
+            if (!Number.isSafeInteger(id) || id <= 0) {
+              return res.status(400).json({
+                error: 'Application ID must be a positive integer.',
+              });
+            }
+
+            const [rows] = await pool.execute(
+              `SELECT
+                a.id,
+                a.applicant_user_id,
+                a.application_type,
+                a.shop_id,
+                a.proposed_shop_data,
+                a.status,
+                a.decision_reason,
+                a.admin_notes,
+                a.created_at,
+                a.updated_at,
+                a.reviewed_at,
+                u.full_name AS applicant_name,
+                u.email AS applicant_email,
+                u.phone_number AS applicant_phone,
+                s.name AS shop_name,
+                s.address AS shop_address,
+                s.description AS shop_description,
+                s.phone_number AS shop_phone,
+                s.image_url AS shop_image,
+                s.owner_user_id AS current_owner_user_id,
+                reviewer.full_name AS reviewer_name
+              FROM laundry_shop_owner_applications a
+              JOIN users u
+                ON u.id = a.applicant_user_id
+              LEFT JOIN laundry_shops s
+                ON s.id = a.shop_id
+              LEFT JOIN users reviewer
+                ON reviewer.id = a.reviewed_by
+              WHERE a.id = ?
+              LIMIT 1`,
+              [id],
+            );
+
+            if (!rows.length) {
+              return res.status(404).json({
+                error: 'Owner application not found.',
+              });
+            }
+
+            const application = rows[0];
+
+            const [documents] = await pool.execute(
+              `SELECT
+                id,
+                original_filename,
+                mime_type,
+                file_size_bytes,
+                uploaded_at
+              FROM laundry_shop_owner_application_documents
+              WHERE application_id = ?
+              ORDER BY uploaded_at, id`,
+              [id],
+            );
+
+            let proposedShopData = application.proposed_shop_data;
+
+            if (typeof proposedShopData === 'string') {
+              try {
+                proposedShopData = JSON.parse(proposedShopData);
+              } catch {
+                proposedShopData = null;
+              }
+            }
+
+            if (
+              !proposedShopData
+              || typeof proposedShopData !== 'object'
+              || Array.isArray(proposedShopData)
+            ) {
+              proposedShopData = null;
+            }
+
+            const currentShop = application.shop_id
+              ? {
+                  id: application.shop_id,
+                  name: application.shop_name,
+                  address: application.shop_address,
+                  description: application.shop_description,
+                  phoneNumber: application.shop_phone,
+                  image: application.shop_image,
+                  currentOwnerUserId: application.current_owner_user_id,
+                }
+              : null;
+
+            return res.json({
+              application: {
+                id: application.id,
+                applicantUserId: application.applicant_user_id,
+                applicant: {
+                  name: application.applicant_name,
+                  email: application.applicant_email,
+                  phoneNumber: application.applicant_phone,
+                },
+                applicationType: application.application_type,
+                shopId: application.shop_id,
+                shopName: application.shop_name,
+                proposedShopData,
+                currentShop,
+                status: application.status,
+                decisionReason: application.decision_reason,
+                adminNotes: application.admin_notes,
+                submittedAt: application.created_at,
+                updatedAt: application.updated_at,
+                reviewedAt: application.reviewed_at,
+                reviewerName: application.reviewer_name,
+                documents: documents.map((document) => ({
+                  id: document.id,
+                  originalFilename: document.original_filename,
+                  mimeType: document.mime_type,
+                  fileSizeBytes: Number(document.file_size_bytes),
+                  uploadedAt: document.uploaded_at,
+                })),
+              },
+            });
+          } catch (error) {
+            return next(error);
+          }
+        });
+
+
+    router.patch('/owner-applications/:id/review', async (req, res, next) => {
+      try {
+        const id = Number(req.params.id);
+
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          return res.status(400).json({
+            error: 'Application ID must be a positive integer.',
+          });
+        }
+
+        const status = String(req.body?.status ?? '').trim();
+        const decisionReason = String(
+          req.body?.decisionReason ?? '',
+        ).trim();
+        const adminNotes = String(req.body?.adminNotes ?? '').trim();
+
+        if (!['under_review', 'approved', 'rejected'].includes(status)) {
+          return res.status(400).json({
+            error: 'Invalid application review status.',
+          });
+        }
+
+        if (decisionReason.length > 1000 || adminNotes.length > 5000) {
+          return res.status(400).json({
+            error: 'Decision reason or admin notes exceed the allowed length.',
+          });
+        }
+
+        if (status === 'rejected' && !decisionReason) {
+          return res.status(400).json({
+            error: 'A decision reason is required when rejecting an application.',
+          });
+        }
+
+        const result = await withTransaction(pool, async (connection) => {
+          const [applications] = await connection.execute(
+            `SELECT
+              id,
+              applicant_user_id,
+              application_type,
+              shop_id,
+              proposed_shop_data,
+              status
+            FROM laundry_shop_owner_applications
+            WHERE id = ?
+            LIMIT 1
+            FOR UPDATE`,
+            [id],
+          );
+
+          if (!applications.length) {
+            const error = new Error('Owner application not found.');
+            error.status = 404;
+            throw error;
+          }
+
+          const application = applications[0];
+
+          if (!['pending', 'under_review'].includes(application.status)) {
+            const error = new Error(
+              'This application has already been decided or withdrawn.',
+            );
+            error.status = 409;
+            throw error;
+          }
+
+          if (
+            status === 'approved'
+            && String(application.applicant_user_id) === String(req.user.id)
+          ) {
+            const error = new Error(
+              'Administrators cannot approve their own applications.',
+            );
+            error.status = 403;
+            throw error;
+          }
+
+          let createdShopId = null;
+
+          if (status === 'approved') {
+            if (application.application_type === 'new_shop') {
+              let stored;
+
+              try {
+                stored = typeof application.proposed_shop_data === 'string'
+                  ? JSON.parse(application.proposed_shop_data)
+                  : application.proposed_shop_data;
+              } catch {
+                stored = null;
+              }
+
+              if (
+                !stored
+                || typeof stored !== 'object'
+                || !stored.shop
+                || !Array.isArray(stored.services)
+              ) {
+                const error = new Error(
+                  'The proposed shop information is invalid.',
+                );
+                error.status = 409;
+                throw error;
+              }
+
+              const proposed = stored.shop;
+
+              const validated = readShop({
+                name: proposed.name,
+                address: proposed.address,
+                price: proposed.price,
+                distance: proposed.distance,
+                openUntil: proposed.open_until,
+                image: proposed.image_url,
+                latitude: proposed.latitude,
+                longitude: proposed.longitude,
+                phoneNumber: proposed.phone_number,
+                description: proposed.description,
+                isActive: false,
+                services: stored.services,
+                operatingHours: Array.isArray(stored.operatingHours)
+                  ? stored.operatingHours.map((hours) => ({
+                      dayOfWeek: hours.dayOfWeek,
+                      opensAt: hours.opensAt,
+                      closesAt: hours.closesAt,
+                      isClosed: Boolean(hours.isClosed),
+                    }))
+                  : stored.operatingHours,
+              });
+
+              if (validated.error) {
+                const error = new Error(
+                  `The proposed shop information is invalid: ${validated.error}`,
+                );
+                error.status = 409;
+                throw error;
+              }
+
+              const shopRecord = {
+                ...validated.shop,
+                owner_user_id: application.applicant_user_id,
+                is_active: 0,
+              };
+
+              const columns = Object.keys(shopRecord);
+              const placeholders = columns.map(() => '?').join(', ');
+
+              const [insertResult] = await connection.execute(
+                `INSERT INTO laundry_shops
+                  (${columns.join(', ')})
+                 VALUES (${placeholders})`,
+                columns.map((column) => shopRecord[column]),
+              );
+
+              createdShopId = insertResult.insertId;
+
+              await saveServices(
+                connection,
+                createdShopId,
+                validated.services,
+              );
+
+              await saveOperatingHours(
+                connection,
+                createdShopId,
+                validated.operatingHours,
+              );
+            } else if (application.application_type === 'claim_existing') {
+              if (!application.shop_id) {
+                const error = new Error(
+                  'The application does not reference a valid shop.',
+                );
+                error.status = 409;
+                throw error;
+              }
+
+              const [shops] = await connection.execute(
+                `SELECT id, owner_user_id
+                 FROM laundry_shops
+                 WHERE id = ?
+                 LIMIT 1
+                 FOR UPDATE`,
+                [application.shop_id],
+              );
+
+              if (!shops.length) {
+                const error = new Error(
+                  'The shop being claimed no longer exists.',
+                );
+                error.status = 409;
+                throw error;
+              }
+
+              if (shops[0].owner_user_id) {
+                const error = new Error(
+                  'This shop already has an owner.',
+                );
+                error.status = 409;
+                throw error;
+              }
+
+              const [ownershipResult] = await connection.execute(
+                `UPDATE laundry_shops
+                 SET owner_user_id = ?
+                 WHERE id = ?
+                   AND owner_user_id IS NULL`,
+                [
+                  application.applicant_user_id,
+                  application.shop_id,
+                ],
+              );
+
+              if (ownershipResult.affectedRows !== 1) {
+                const error = new Error(
+                  'Shop ownership could not be assigned. It may already have an owner.',
+                );
+                error.status = 409;
+                throw error;
+              }
+            } else {
+              const error = new Error('Unknown application type.');
+              error.status = 409;
+              throw error;
+            }
+          }
+
+          await connection.execute(
+            `UPDATE laundry_shop_owner_applications
+             SET
+               status = ?,
+               reviewed_by = ?,
+               reviewed_at = CASE
+                 WHEN ? IN ('approved', 'rejected')
+                   THEN CURRENT_TIMESTAMP(3)
+                 ELSE reviewed_at
+               END,
+               decision_reason = ?,
+               admin_notes = ?
+             WHERE id = ?`,
+            [
+              status,
+              req.user.id,
+              status,
+              decisionReason || null,
+              adminNotes || null,
+              id,
+            ],
+          );
+
+          return {
+            id: application.id,
+            status,
+            createdShopId,
+          };
+        });
+
+        return res.json({
+          message: status === 'approved'
+            ? 'Owner application approved.'
+            : status === 'rejected'
+              ? 'Owner application rejected.'
+              : 'Application marked as under review.',
+          application: result,
+        });
+      } catch (error) {
+        return next(error);
+      }
+    });
     router.post(
       '/uploads/shop-image',
       (req, res, next) => {

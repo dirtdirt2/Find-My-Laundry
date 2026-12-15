@@ -33,6 +33,18 @@ export function validateEnvironment(env = process.env) {
     missing.push('SMTP_PASS');
   }
 
+    if (!String(env.CLOUDINARY_CLOUD_NAME || '').trim()) {
+    missing.push('CLOUDINARY_CLOUD_NAME');
+  }
+
+  if (!String(env.CLOUDINARY_API_KEY || '').trim()) {
+    missing.push('CLOUDINARY_API_KEY');
+  }
+
+  if (!String(env.CLOUDINARY_API_SECRET || '').trim()) {
+    missing.push('CLOUDINARY_API_SECRET');
+  }
+
   if (missing.length > 0) {
     throw new Error(
       `Missing required environment variables: ${missing.join(', ')}`

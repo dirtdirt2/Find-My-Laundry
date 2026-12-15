@@ -197,3 +197,232 @@
     justify-content: space-between;
   }
 }
+
+/* Owner application queue */
+.admin-application-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-application-card {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e8edf2;
+  border-radius: 12px;
+}
+
+.admin-application-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 13px;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-application-main:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.admin-application-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-application-top strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #172033;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.application-status {
+  flex-shrink: 0;
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.status-pending {
+  background: #fff6e5;
+  color: #b7791f;
+}
+
+.status-under_review {
+  background: #eaf5fb;
+  color: #0872a8;
+}
+
+.status-approved {
+  background: #e9f8f0;
+  color: #159568;
+}
+
+.status-rejected {
+  background: #fff0f0;
+  color: #c24141;
+}
+
+.status-withdrawn {
+  background: #f1f3f5;
+  color: #64748b;
+}
+
+.admin-application-type {
+  color: #0872a8;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.admin-application-shop {
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-application-meta {
+  color: #8994a4;
+  font-size: 10px;
+}
+
+/* Owner application details */
+.admin-application-detail-header {
+  margin-bottom: 18px;
+}
+
+.admin-application-detail-header .admin-subtitle {
+  margin-bottom: 0;
+}
+
+.admin-application-detail-section,
+.admin-application-review-section {
+  margin-bottom: 14px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid #e8edf2;
+  border-radius: 12px;
+}
+
+.admin-application-detail-section h2,
+.admin-application-review-section h2 {
+  margin: 0 0 12px;
+  color: #172033;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.admin-application-detail-section h3 {
+  margin: 14px 0 9px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.admin-application-detail-section p {
+  margin: 8px 0;
+  color: #526071;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.admin-application-detail-section p strong {
+  color: #334155;
+}
+
+.admin-application-documents {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-application-document {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  background: #f8fafc;
+  border: 1px solid #edf0f4;
+  border-radius: 9px;
+}
+
+.admin-application-document > div {
+  min-width: 0;
+}
+
+.admin-application-document strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #334155;
+  font-size: 10px;
+}
+
+.admin-application-document p {
+  margin: 5px 0 0;
+  color: #8994a4;
+  font-size: 9px;
+}
+
+.admin-application-document button {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+
+.admin-application-review-section > label {
+  display: block;
+  margin: 14px 0 7px;
+  color: #344054;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-application-review-section textarea {
+  width: 100%;
+  min-height: 85px;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 11px 12px;
+  border: 1px solid #dfe5ec;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: #172033;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.admin-application-review-section textarea:focus {
+  border-color: #1684b7;
+  box-shadow: 0 0 0 3px #0b84b51a;
+}
+
+.admin-application-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 18px;
+}
+
+.admin-application-actions button {
+  width: 100%;
+}
+
+.admin-application-review-section .admin-danger-button {
+  min-height: 42px;
+}

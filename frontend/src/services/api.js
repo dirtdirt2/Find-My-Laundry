@@ -140,6 +140,22 @@ export function updateProfile(profile) {
   });
 }
 
+// Laundry shop ownership applications API
+export function getClaimableLaundryShops() {
+  return request('/shops/claimable');
+}
+
+export function getMyOwnerApplications() {
+  return request('/owner-applications');
+}
+
+export function submitOwnerApplication(formData) {
+  return request('/owner-applications', {
+    method: 'POST',
+    body: formData,
+  });
+}
+
 // Admin API
 export function adminRequest(path, method = 'GET', body) {
   return request(`/admin${path}`, { method, ...(body && { body: JSON.stringify(body) }) });
