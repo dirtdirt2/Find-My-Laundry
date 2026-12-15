@@ -21,16 +21,12 @@ export function validateEnvironment(env = process.env) {
     missing.push('SESSION_SECRET');
   }
 
-  if (!String(env.SMTP_HOST || '').trim()) {
-    missing.push('SMTP_HOST');
+  if (!String(env.EMAIL_RELAY_URL || '').trim()) {
+    missing.push('EMAIL_RELAY_URL');
   }
 
-  if (!String(env.SMTP_USER || '').trim()) {
-    missing.push('SMTP_USER');
-  }
-
-  if (!String(env.SMTP_PASS || '').trim()) {
-    missing.push('SMTP_PASS');
+  if (!String(env.EMAIL_RELAY_SECRET || '').trim()) {
+    missing.push('EMAIL_RELAY_SECRET');
   }
 
     if (!String(env.CLOUDINARY_CLOUD_NAME || '').trim()) {
