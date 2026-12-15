@@ -363,6 +363,26 @@ out center tags;`;
     }
   });
 
+  router.get('/claimable', async (_req, res, next) => {
+    try {
+      const [rows] = await shopPool.execute(`
+        SELECT id, name, rating, services, price, distance,
+          open_until, image_url, address, latitude, longitude,
+          description
+        FROM laundry_shops
+        WHERE is_active = 1
+          AND owner_user_id IS NULL
+        ORDER BY name ASC, id ASC
+      `);
+
+      return res.json({
+        shops: rows.map(toShopDto),
+      });
+    } catch (error) {
+      return next(error);
+    }
+  });
+
   router.get('/:id', async (req, res, next) => {
     const id = Number(req.params.id);
 

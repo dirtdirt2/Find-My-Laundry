@@ -77,7 +77,8 @@ test('shop owners can register customer orders as pending', async (t) => {
         return [[{
           id: 7,
           owner_user_id: 'owner-123',
-          account_role: 'shop_owner',
+          account_role: 'customer',
+          is_admin: 0,
         }], []];
       }
       if (sql.includes('FROM users')) return [[{ id: params[0] }], []];
@@ -129,7 +130,8 @@ test('shop owners can update an order status and customers cannot', async (t) =>
         return [[{
           id: 9,
           owner_user_id: 'owner-123',
-          account_role: 'shop_owner',
+          account_role: 'customer',
+          is_admin: 0,
         }], []];
       }
       if (sql.includes('UPDATE laundry_orders')) return [{ affectedRows: 1 }, []];
@@ -168,6 +170,85 @@ test('shop owners can update an order status and customers cannot', async (t) =>
     body: JSON.stringify({ status: 'washing' }),
   });
   assert.equal(deniedResponse.status, 403);
+});
+
+
+test('administrators can create orders and update statuses regardless of account role', async (t) => {
+  const calls = [];
+  const pool = {
+    async execute(sql, params) {
+      calls.push({ sql, params });
+
+      if (sql.includes('FROM laundry_shops AS s')) {
+        return [[{
+          id: 7,
+          owner_user_id: null,
+          account_role: 'customer',
+          is_admin: 1,
+        }], []];
+      }
+
+      if (sql.includes('s.owner_user_id')) {
+        return [[{
+          id: 9,
+          owner_user_id: null,
+          account_role: 'customer',
+          is_admin: 1,
+        }], []];
+      }
+
+      if (sql.includes('FROM users')) {
+        return [[{ id: params[0] }], []];
+      }
+
+      if (sql.includes('INSERT INTO laundry_orders')) {
+        return [{ insertId: '9', affectedRows: 1 }, []];
+      }
+
+      if (sql.includes('UPDATE laundry_orders')) {
+        return [{ affectedRows: 1 }, []];
+      }
+
+      if (sql.includes('SELECT o.id, o.order_number')) {
+        return [[{
+          id: 9,
+          order_number: 'FML-2026-0009',
+          status: calls.some((call) => call.sql.includes('UPDATE laundry_orders'))
+            ? 'ready_for_pickup'
+            : 'pending',
+          shop_name: 'Fresh Fold',
+          submitted_at: '2026-12-01T09:00:00.000Z',
+          updated_at: '2026-12-01T10:00:00.000Z',
+        }], []];
+      }
+
+      throw new Error(`Unexpected SQL query: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(pool, authenticatedAs('admin-123'));
+  t.after(() => server.close());
+
+  const createResponse = await fetch(server.baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      shopId: 7,
+      customerId: 'f4f1a92a-32a1-4ad7-89fb-e8f508694e43',
+      orderNumber: 'FML-2026-0009',
+    }),
+  });
+
+  assert.equal(createResponse.status, 201);
+
+  const updateResponse = await fetch(`${server.baseUrl}/9/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ready_for_pickup' }),
+  });
+
+  assert.equal(updateResponse.status, 200);
+  assert.equal((await updateResponse.json()).order.status, 'ready_for_pickup');
 });
 
 test('order status updates reject invalid IDs and statuses', async (t) => {

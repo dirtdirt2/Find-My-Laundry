@@ -16,6 +16,9 @@ function validEnvironment(overrides = {}) {
     SMTP_HOST: 'smtp.example.com',
     SMTP_USER: 'test@example.com',
     SMTP_PASS: 'test-password',
+    CLOUDINARY_CLOUD_NAME: 'test-cloud',
+    CLOUDINARY_API_KEY: 'test-api-key',
+    CLOUDINARY_API_SECRET: 'test-api-secret',
     ...overrides,
   };
 }
@@ -39,4 +42,27 @@ test('environment validation rejects short OTP secrets', () => {
     DB_NAME: 'find_my_laundry',
     OTP_HASH_SECRET: 'too-short',
   })), /at least 32 characters/);
+});
+
+test('environment validation rejects missing Cloudinary credentials', () => {
+  assert.throws(
+    () => validateEnvironment(validEnvironment({
+      CLOUDINARY_CLOUD_NAME: '',
+    })),
+    /CLOUDINARY_CLOUD_NAME/,
+  );
+
+  assert.throws(
+    () => validateEnvironment(validEnvironment({
+      CLOUDINARY_API_KEY: '',
+    })),
+    /CLOUDINARY_API_KEY/,
+  );
+
+  assert.throws(
+    () => validateEnvironment(validEnvironment({
+      CLOUDINARY_API_SECRET: '',
+    })),
+    /CLOUDINARY_API_SECRET/,
+  );
 });

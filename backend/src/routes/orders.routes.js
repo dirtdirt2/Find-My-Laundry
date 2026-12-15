@@ -66,7 +66,7 @@ export function createOrdersRouter({ pool, requireAuth }) {
 
     try {
       const [shopRows] = await pool.execute(`
-        SELECT s.id, s.owner_user_id, u.account_role
+        SELECT s.id, s.owner_user_id, u.is_admin
         FROM laundry_shops AS s
         INNER JOIN users AS u ON u.id = ?
         WHERE s.id = ? AND s.is_active = 1
@@ -77,9 +77,8 @@ export function createOrdersRouter({ pool, requireAuth }) {
         return res.status(404).json({ error: 'Laundry shop not found.' });
       }
 
-      const isAdmin = shopRows[0].account_role === 'admin';
-      const isShopOwner = shopRows[0].account_role === 'shop_owner'
-        && shopRows[0].owner_user_id === req.user.id;
+      const isAdmin = Boolean(shopRows[0].is_admin);
+      const isShopOwner = shopRows[0].owner_user_id === req.user.id;
 
       if (!isAdmin && !isShopOwner) {
         return res.status(403).json({
@@ -157,7 +156,7 @@ export function createOrdersRouter({ pool, requireAuth }) {
 
     try {
       const [rows] = await pool.execute(`
-        SELECT o.id, s.owner_user_id, u.account_role
+        SELECT o.id, s.owner_user_id, u.is_admin
         FROM laundry_orders AS o
         INNER JOIN laundry_shops AS s ON s.id = o.shop_id
         INNER JOIN users AS u ON u.id = ?
@@ -169,9 +168,8 @@ export function createOrdersRouter({ pool, requireAuth }) {
         return res.status(404).json({ error: 'Laundry order not found.' });
       }
 
-      const isAdmin = rows[0].account_role === 'admin';
-      const isShopOwner = rows[0].account_role === 'shop_owner'
-        && rows[0].owner_user_id === req.user.id;
+      const isAdmin = Boolean(rows[0].is_admin);
+      const isShopOwner = rows[0].owner_user_id === req.user.id;
 
       if (!isAdmin && !isShopOwner) {
         return res.status(403).json({

@@ -23,6 +23,7 @@
     "express-rate-limit": "^8.1.0",
     "express-session": "^1.19.0",
     "express-validator": "^7.3.2",
+    "file-type": "^22.3.0",
     "helmet": "^8.1.0",
     "multer": "^2.5.0",
     "mysql2": "^3.26.6",

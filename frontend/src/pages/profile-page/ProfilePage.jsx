@@ -18,6 +18,8 @@ import {
   logoutAccount,
 } from '../../services/api.js';
 
+import OwnerApplicationsSection from './OwnerApplicationsSection.jsx';
+
 import {
   getProfileInitials,
   validateProfile,
@@ -412,13 +414,7 @@ export default function ProfilePage() {
           </form>
         </section>
 
-        <section className="profile-preview-note">
-          <ShieldCheck size={17} />
-          <p>
-            <strong>Account information:</strong> Your profile is retrieved
-            from your account and saved directly to the backend.
-          </p>
-        </section>
+        <OwnerApplicationsSection />
 
         <div className="profile-logout-actions">
           <button

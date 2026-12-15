@@ -321,28 +321,6 @@ function Navigation() {
 
                     </div>
 
-                    <div className="shopServicePricing">
-                      <strong>Services & Pricing</strong>
-
-                      {visibleSelectedShop.servicePricing?.length > 0 ? (
-                          visibleSelectedShop.servicePricing.map((service) => (
-                              <div
-                                  className="shopServicePricingRow"
-                                  key={service.id ?? `${service.name}-${service.unit}`}
-                              >
-                                  <span>{service.name}</span>
-
-                                  <span>
-                                      PHP {Number(service.price).toFixed(2)}
-                                      {service.unit ? ` / ${service.unit}` : ""}
-                                  </span>
-                              </div>
-                          ))
-                      ) : (
-                          <p>Service pricing unavailable.</p>
-                      )}
-                  </div>
-
                   <div className="shopServicePricing">
                     <strong>Services & Pricing</strong>
 

@@ -7,6 +7,9 @@ import {
 import {
   up as addReviewsAndLaundryOrders,
 } from '../database/migrations/004_add_reviews_and_laundry_orders.js';
+import {
+  up as addShopOwnerApplications,
+} from '../database/migrations/005_add_shop_owner_applications.js';
 
 import { runMigrations } from '../src/db/migration-runner.js';
 
@@ -188,11 +191,12 @@ test('migration runner applies pending migrations only once', async (t) => {
   await runMigrations(fakePool);
   await runMigrations(fakePool);
 
-  assert.equal(appliedMigrations.size, 4);
+  assert.equal(appliedMigrations.size, 5);
   assert.ok(appliedMigrations.has('001_add_laundry_shop_coordinates'));
   assert.ok(appliedMigrations.has('002_add_laundry_shop_details'));
   assert.ok(appliedMigrations.has('003_add_admin_and_reviews'));
   assert.ok(appliedMigrations.has('004_add_reviews_and_laundry_orders'));
+  assert.ok(appliedMigrations.has('005_add_shop_owner_applications'));
 
   assert.equal(executions.filter(
     (entry) => entry.sql.includes('UPDATE laundry_shops'),
@@ -204,7 +208,7 @@ test('migration runner applies pending migrations only once', async (t) => {
   );
   assert.equal(
     queries.filter((entry) => entry.sql.includes('CREATE TABLE IF NOT EXISTS laundry_shop_')).length,
-    3,
+    5,
   );
 
   assert.equal(
@@ -218,4 +222,46 @@ test('migration runner applies pending migrations only once', async (t) => {
   );
 
   assert.equal(releaseCount, 2);
+});
+
+test('shop owner applications migration creates application and private document tables', async () => {
+  const queries = [];
+
+  const connection = {
+    async query(sql) {
+      queries.push(sql);
+      return [[], []];
+    },
+  };
+
+  await addShopOwnerApplications(connection);
+
+  assert.equal(queries.length, 2);
+
+  const applicationTable = queries.find(
+    (sql) => sql.includes('CREATE TABLE IF NOT EXISTS laundry_shop_owner_applications'),
+  );
+
+  const documentTable = queries.find(
+    (sql) => sql.includes('CREATE TABLE IF NOT EXISTS laundry_shop_owner_application_documents'),
+  );
+
+  assert.ok(applicationTable);
+  assert.ok(documentTable);
+
+  assert.match(applicationTable, /'new_shop', 'claim_existing'/);
+  assert.match(applicationTable, /'pending'/);
+  assert.match(applicationTable, /'under_review'/);
+  assert.match(applicationTable, /decision_reason TEXT/);
+  assert.match(applicationTable, /admin_notes TEXT/);
+  assert.match(applicationTable, /fk_owner_applications_applicant/);
+  assert.match(applicationTable, /fk_owner_applications_shop/);
+  assert.match(applicationTable, /fk_owner_applications_reviewer/);
+
+  assert.match(documentTable, /cloudinary_public_id VARCHAR/);
+  assert.match(documentTable, /cloudinary_asset_id VARCHAR/);
+  assert.match(documentTable, /DEFAULT 'authenticated'/);
+  assert.match(documentTable, /original_filename VARCHAR/);
+  assert.match(documentTable, /file_size_bytes BIGINT/);
+  assert.match(documentTable, /fk_owner_application_documents_application/);
 });

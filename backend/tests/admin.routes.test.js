@@ -7,7 +7,11 @@ import session from 'express-session';
 import { createAdminRouter } from '../src/routes/admin.routes.js';
 import { errorHandler } from '../src/middleware/error-handler.js';
 
-async function createTestServer(adminPool, uploadImage) {
+async function createTestServer(
+  adminPool,
+  uploadImage,
+  generateEvidenceDownloadUrl,
+) {
   const app = express();
 
   app.use(express.json());
@@ -34,7 +38,10 @@ async function createTestServer(adminPool, uploadImage) {
 
   app.use(
     '/api/admin',
-    createAdminRouter(adminPool, { uploadImage }),
+    createAdminRouter(adminPool, {
+      uploadImage,
+      generateEvidenceDownloadUrl,
+    }),
   );
     app.use(errorHandler);
 
@@ -613,4 +620,770 @@ test('non-admin users cannot upload shop images', async (t) => {
 
   assert.equal(response.status, 403);
   assert.equal(data.error, 'Admin access only.');
+});
+
+test('admin can retrieve owner applications', async (t) => {
+  const adminPool = {
+    async execute(sql, params) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_applications a/.test(sql)) {
+        assert.deepEqual(params, []);
+
+        return [[
+          {
+            id: 42,
+            applicant_user_id: 'customer-123',
+            application_type: 'new_shop',
+            shop_id: null,
+            proposed_shop_data: '{"shop":{"name":"Fresh Laundry"}}',
+            status: 'pending',
+            created_at: new Date('2026-12-14T10:00:00Z'),
+            updated_at: new Date('2026-12-14T10:00:00Z'),
+            reviewed_at: null,
+            applicant_name: 'Test Applicant',
+            applicant_email: 'applicant@example.com',
+            applicant_phone: '09123456789',
+            shop_name: null,
+            document_count: '2',
+          },
+        ], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications`,
+    { headers: { Cookie: cookie } },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.applications.length, 1);
+
+  assert.equal(data.applications[0].id, 42);
+  assert.equal(data.applications[0].applicant_name, 'Test Applicant');
+  assert.equal(data.applications[0].applicant_email, 'applicant@example.com');
+  assert.equal(data.applications[0].status, 'pending');
+  assert.equal(data.applications[0].documentCount, 2);
+});
+
+test('admin can filter owner applications by status', async (t) => {
+  let applicationQuery;
+
+  const adminPool = {
+    async execute(sql, params) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_applications a/.test(sql)) {
+        applicationQuery = { sql, params };
+        return [[], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications?status=pending`,
+    { headers: { Cookie: cookie } },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(data.applications, []);
+
+  assert.ok(applicationQuery);
+  assert.match(applicationQuery.sql, /WHERE a\.status = \?/);
+  assert.deepEqual(applicationQuery.params, ['pending']);
+});
+
+test('admin application queue rejects invalid status filters', async (t) => {
+  let applicationQueryCalled = false;
+
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_applications a/.test(sql)) {
+        applicationQueryCalled = true;
+        return [[], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications?status=invalid`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 400);
+  assert.equal(applicationQueryCalled, false);
+});
+
+test('non-admin users cannot retrieve owner applications', async (t) => {
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 0 }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'customer-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 403);
+});
+
+test('admin can retrieve owner application details and safe document metadata', async (t) => {
+  const adminPool = {
+    async execute(sql, params) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_applications a/.test(sql)) {
+        assert.deepEqual(params, [42]);
+
+        return [[{
+          id: 42,
+          applicant_user_id: 'customer-123',
+          application_type: 'new_shop',
+          shop_id: null,
+          proposed_shop_data: JSON.stringify({
+            shop: { name: 'Fresh Laundry' },
+            services: [{ name: 'Wash and Fold', price: 100 }],
+          }),
+          status: 'pending',
+          decision_reason: null,
+          admin_notes: null,
+          created_at: new Date('2026-12-14T10:00:00Z'),
+          updated_at: new Date('2026-12-14T10:00:00Z'),
+          reviewed_at: null,
+          applicant_name: 'Test Applicant',
+          applicant_email: 'applicant@example.com',
+          applicant_phone: '09123456789',
+          shop_name: null,
+          shop_address: null,
+          shop_description: null,
+          shop_phone: null,
+          shop_image: null,
+          current_owner_user_id: null,
+          reviewer_name: null,
+        }], []];
+      }
+
+      if (/FROM laundry_shop_owner_application_documents/.test(sql)) {
+        assert.deepEqual(params, [42]);
+
+        return [[{
+          id: 7,
+          original_filename: 'business-permit.pdf',
+          mime_type: 'application/pdf',
+          file_size_bytes: '204800',
+          uploaded_at: new Date('2026-12-14T10:05:00Z'),
+        }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42`,
+    { headers: { Cookie: cookie } },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+
+  const application = data.application;
+
+  assert.equal(application.id, 42);
+  assert.equal(application.applicant.name, 'Test Applicant');
+  assert.equal(application.applicant.email, 'applicant@example.com');
+  assert.equal(application.applicationType, 'new_shop');
+  assert.equal(application.status, 'pending');
+
+  assert.equal(application.proposedShopData.shop.name, 'Fresh Laundry');
+  assert.equal(application.documents.length, 1);
+
+  assert.equal(application.documents[0].originalFilename, 'business-permit.pdf');
+  assert.equal(application.documents[0].mimeType, 'application/pdf');
+  assert.equal(application.documents[0].fileSizeBytes, 204800);
+
+  const responseText = JSON.stringify(data);
+
+  assert.equal(responseText.includes('cloudinary_public_id'), false);
+  assert.equal(responseText.includes('cloudinary_asset_id'), false);
+  assert.equal(responseText.includes('secure_url'), false);
+  assert.equal(responseText.includes('publicId'), false);
+});
+
+test('admin application details return 404 when application does not exist', async (t) => {
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_applications a/.test(sql)) {
+        return [[], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/999`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 404);
+});
+
+test('admin application details reject invalid IDs', async (t) => {
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(adminPool);
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/abc`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 400);
+});
+
+test('admin can generate a private evidence download URL', async (t) => {
+  let generatedWith;
+
+  const adminPool = {
+    async execute(sql, params) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_application_documents/.test(sql)) {
+        assert.deepEqual(params, [7, 42]);
+
+        return [[{
+          cloudinary_public_id: 'find-my-laundry/owner-evidence/test.pdf',
+          resource_type: 'raw',
+          delivery_type: 'authenticated',
+          file_format: 'pdf',
+        }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const generateEvidenceDownloadUrl = (publicId, format) => {
+    generatedWith = { publicId, format };
+    return 'https://example.com/private-download';
+  };
+
+  const server = await createTestServer(
+    adminPool,
+    undefined,
+    generateEvidenceDownloadUrl,
+  );
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/documents/7/download`,
+    { headers: { Cookie: cookie } },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.downloadUrl, 'https://example.com/private-download');
+  assert.equal(data.expiresIn, 300);
+
+  assert.deepEqual(generatedWith, {
+    publicId: 'find-my-laundry/owner-evidence/test.pdf',
+    format: 'pdf',
+  });
+});
+
+test('admin cannot download a document through the wrong application ID', async (t) => {
+  let generated = false;
+
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_application_documents/.test(sql)) {
+        return [[], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(
+    adminPool,
+    undefined,
+    () => {
+      generated = true;
+      return 'https://example.com/private-download';
+    },
+  );
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/documents/7/download`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 404);
+  assert.equal(generated, false);
+});
+
+test('admin evidence downloads reject non-authenticated documents', async (t) => {
+  let generated = false;
+
+  const adminPool = {
+    async execute(sql) {
+      if (/SELECT is_admin FROM users/.test(sql)) {
+        return [[{ is_admin: 1 }], []];
+      }
+
+      if (/FROM laundry_shop_owner_application_documents/.test(sql)) {
+        return [[{
+          cloudinary_public_id: 'some-document',
+          resource_type: 'raw',
+          delivery_type: 'upload',
+          file_format: 'pdf',
+        }], []];
+      }
+
+      throw new Error(`Unexpected SQL: ${sql}`);
+    },
+  };
+
+  const server = await createTestServer(
+    adminPool,
+    undefined,
+    () => {
+      generated = true;
+      return 'https://example.com/private-download';
+    },
+  );
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/documents/7/download`,
+    { headers: { Cookie: cookie } },
+  );
+
+  assert.equal(response.status, 500);
+  assert.equal(generated, false);
+});
+
+function createReviewTestApplication(overrides = {}) {
+  const operatingHours = Array.from({ length: 7 }, (_, dayOfWeek) => ({
+    dayOfWeek,
+    opensAt: '08:00',
+    closesAt: '21:00',
+    isClosed: 0,
+  }));
+
+  const shop = {
+    name: 'Fresh Laundry Test Shop',
+    address: 'Naga City',
+    price: 100,
+    distance: 0,
+    open_until: '9 PM',
+    image_url: '',
+    latitude: null,
+    longitude: null,
+    phone_number: '',
+    description: 'A test laundry business.',
+    is_active: 0,
+    services: '["Wash and Dry"]',
+  };
+
+  return {
+    id: 42,
+    applicant_user_id: 'applicant-123',
+    application_type: 'new_shop',
+    shop_id: null,
+    proposed_shop_data: JSON.stringify({
+      shop,
+      services: [
+        { name: 'Wash and Dry', price: 100, priceUnit: 'per load' },
+      ],
+      operatingHours,
+    }),
+    status: 'pending',
+    ...overrides,
+  };
+}
+
+function createReviewTestPool(application, options = {}) {
+  const calls = [];
+  let committed = false;
+  let rolledBack = false;
+
+  const connection = {
+    async beginTransaction() {},
+    async commit() {
+      committed = true;
+    },
+    async rollback() {
+      rolledBack = true;
+    },
+    release() {},
+    async execute(sql, params = []) {
+      calls.push({ sql, params });
+
+      if (/FROM laundry_shop_owner_applications/.test(sql)) {
+        return [[application], []];
+      }
+
+      if (/SELECT id, owner_user_id/.test(sql)) {
+        return [[{
+          id: application.shop_id,
+          owner_user_id: options.shopOwnerId ?? null,
+        }], []];
+      }
+
+      if (/INSERT INTO laundry_shops/.test(sql)) {
+        return [{
+          insertId: 25,
+          affectedRows: 1,
+        }, []];
+      }
+
+      if (/UPDATE laundry_shops/.test(sql)) {
+        return [{
+          affectedRows: options.ownershipAffectedRows ?? 1,
+        }, []];
+      }
+
+      if (/UPDATE laundry_shop_owner_applications/.test(sql)) {
+        return [{ affectedRows: 1 }, []];
+      }
+
+      if (/DELETE FROM laundry_shop_services/.test(sql)) {
+        return [{ affectedRows: 0 }, []];
+      }
+
+      if (/INSERT INTO laundry_shop_services/.test(sql)) {
+        return [{ insertId: 1, affectedRows: 1 }, []];
+      }
+
+      if (/DELETE FROM laundry_shop_hours/.test(sql)) {
+        return [{ affectedRows: 0 }, []];
+      }
+
+      if (/INSERT INTO laundry_shop_hours/.test(sql)) {
+        return [{ insertId: 1, affectedRows: 1 }, []];
+      }
+
+      throw new Error(`Unexpected transaction SQL: ${sql}`);
+    },
+  };
+
+  return {
+    calls,
+    get committed() {
+      return committed;
+    },
+    get rolledBack() {
+      return rolledBack;
+    },
+    pool: {
+      async execute(sql) {
+        if (/SELECT is_admin FROM users/.test(sql)) {
+          return [[{ is_admin: 1 }], []];
+        }
+
+        throw new Error(`Unexpected pool SQL: ${sql}`);
+      },
+      async getConnection() {
+        return connection;
+      },
+    },
+  };
+}
+
+test('admin approval creates a new inactive shop with services and hours', async (t) => {
+  const application = createReviewTestApplication();
+  const mock = createReviewTestPool(application);
+  const server = await createTestServer(mock.pool);
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/review`,
+    {
+      method: 'PATCH',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        status: 'approved',
+        adminNotes: 'Evidence checked.',
+      }),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.application.status, 'approved');
+  assert.equal(data.application.createdShopId, 25);
+  assert.equal(mock.committed, true);
+  assert.equal(mock.rolledBack, false);
+
+  const shopInsert = mock.calls.find(({ sql }) =>
+    /INSERT INTO laundry_shops/.test(sql)
+  );
+
+  assert.ok(shopInsert);
+  assert.ok(shopInsert.sql.includes('owner_user_id'));
+
+
+  const columns = shopInsert.sql.match(/\((.*?)\)/s)[1]
+    .split(',')
+    .map((column) => column.trim());
+
+  assert.equal(
+    shopInsert.params[columns.indexOf('owner_user_id')],
+    'applicant-123',
+  );
+  assert.equal(
+    shopInsert.params[columns.indexOf('is_active')],
+    0,
+  );
+
+  assert.equal(
+    mock.calls.filter(({ sql }) =>
+      /INSERT INTO laundry_shop_services/.test(sql)
+    ).length,
+    1,
+  );
+
+  assert.equal(
+    mock.calls.filter(({ sql }) =>
+      /INSERT INTO laundry_shop_hours/.test(sql)
+    ).length,
+    7,
+  );
+});
+
+test('admin approval assigns ownership of an existing unowned shop', async (t) => {
+  const application = createReviewTestApplication({
+    application_type: 'claim_existing',
+    shop_id: 15,
+    proposed_shop_data: null,
+  });
+
+  const mock = createReviewTestPool(application);
+  const server = await createTestServer(mock.pool);
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/review`,
+    {
+      method: 'PATCH',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'approved' }),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(data.application.status, 'approved');
+  assert.equal(data.application.createdShopId, null);
+  assert.equal(mock.committed, true);
+
+  const ownershipUpdate = mock.calls.find(({ sql }) =>
+    /UPDATE laundry_shops/.test(sql)
+  );
+
+  assert.deepEqual(ownershipUpdate.params, ['applicant-123', 15]);
+});
+
+test('admin cannot reject an application without a decision reason', async (t) => {
+  const application = createReviewTestApplication();
+  const mock = createReviewTestPool(application);
+  const server = await createTestServer(mock.pool);
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/review`,
+    {
+      method: 'PATCH',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'rejected' }),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.match(data.error, /decision reason is required/i);
+  assert.equal(mock.committed, false);
+  assert.equal(mock.rolledBack, false);
+});
+
+test('admin cannot approve their own owner application', async (t) => {
+  const application = createReviewTestApplication({
+    applicant_user_id: 'admin-123',
+  });
+
+  const mock = createReviewTestPool(application);
+  const server = await createTestServer(mock.pool);
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/review`,
+    {
+      method: 'PATCH',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'approved' }),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 403);
+  assert.match(data.error, /cannot approve their own applications/i);
+  assert.equal(mock.committed, false);
+  assert.equal(mock.rolledBack, true);
+});
+
+test('admin cannot claim a shop that already has an owner', async (t) => {
+  const application = createReviewTestApplication({
+    application_type: 'claim_existing',
+    shop_id: 15,
+    proposed_shop_data: null,
+  });
+
+  const mock = createReviewTestPool(application, {
+    shopOwnerId: 'another-owner',
+  });
+
+  const server = await createTestServer(mock.pool);
+
+  t.after(() => server.close());
+
+  const cookie = await createSession(server.baseUrl, 'admin-123');
+
+  const response = await fetch(
+    `${server.baseUrl}/api/admin/owner-applications/42/review`,
+    {
+      method: 'PATCH',
+      headers: {
+        Cookie: cookie,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ status: 'approved' }),
+    },
+  );
+
+  const data = await response.json();
+
+  assert.equal(response.status, 409);
+  assert.match(data.error, /already has an owner/i);
+  assert.equal(mock.committed, false);
+  assert.equal(mock.rolledBack, true);
 });

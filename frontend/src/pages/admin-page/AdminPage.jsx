@@ -48,6 +48,11 @@ export default function AdminPage() {
   const [screen, setScreen] = useState('home');
   const [shops, setShops] = useState([]);
   const [reviews, setReviews] = useState([]);
+  const [ownerApplications, setOwnerApplications] = useState([]);
+  const [selectedApplication, setSelectedApplication] = useState(null);
+  const [applicationFilter, setApplicationFilter] = useState('pending');
+  const [decisionReason, setDecisionReason] = useState('');
+  const [adminNotes, setAdminNotes] = useState('');
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null);
   const [query, setQuery] = useState('');
@@ -58,13 +63,15 @@ export default function AdminPage() {
   const [imageUploading, setImageUploading] = useState(false);
 
   const load = useCallback(async () => {
-    const [shopData, reviewData] = await Promise.all([
+    const [shopData, reviewData, applicationData] = await Promise.all([
       adminRequest('/shops'),
       adminRequest('/reviews'),
+      adminRequest('/owner-applications'),
     ]);
 
     setShops(shopData.shops || []);
     setReviews(reviewData.reviews || []);
+    setOwnerApplications(applicationData.applications || []);
     setError('');
   }, []);
 
@@ -267,14 +274,116 @@ export default function AdminPage() {
     }
   }
 
+  async function openApplications() {
+    setError('');
+    setNotice('');
+
+    try {
+      const data = await adminRequest('/owner-applications');
+
+      setOwnerApplications(data.applications || []);
+      setSelectedApplication(null);
+      setScreen('applications');
+    } catch (err) {
+      setError(err.message || 'Unable to load owner applications.');
+    }
+  }
+
+  async function openApplication(applicationId) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const data = await adminRequest(`/owner-applications/${applicationId}`);
+
+      setSelectedApplication(data.application);
+      setDecisionReason(data.application.decisionReason || '');
+      setAdminNotes(data.application.adminNotes || '');
+      setScreen('application-detail');
+    } catch (err) {
+      setError(err.message || 'Unable to load application details.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadApplicationEvidence(documentId) {
+    if (!selectedApplication) return;
+
+    try {
+      const data = await adminRequest(
+        `/owner-applications/${selectedApplication.id}/documents/${documentId}/download`,
+      );
+
+      window.open(data.downloadUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err.message || 'Unable to download evidence.');
+    }
+  }
+
+  async function reviewApplication(status) {
+    if (!selectedApplication) return;
+
+    if (status === 'rejected' && !decisionReason.trim()) {
+      setError('Please provide a reason before rejecting this application.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      status === 'approved'
+        ? 'Approve this ownership application?'
+        : status === 'rejected'
+          ? 'Reject this ownership application?'
+          : 'Move this application into review?',
+    );
+
+    if (!confirmed) return;
+
+    const success = await perform(
+      `/owner-applications/${selectedApplication.id}/review`,
+      'PATCH',
+      {
+        status,
+        decisionReason: decisionReason.trim(),
+        adminNotes: adminNotes.trim(),
+      },
+    );
+
+    if (success) {
+      const data = await adminRequest(
+        `/owner-applications/${selectedApplication.id}`,
+      );
+
+      setSelectedApplication(data.application);
+    }
+  }
+
   function back() {
     if (screen === 'edit') setScreen(selected ? 'selection' : 'home');
     else if (screen === 'selection') setScreen('navigation');
+    else if (screen === 'application-detail') setScreen('applications');
     else if (screen === 'navigation' || screen === 'results') setScreen('home');
     else setScreen('home');
   }
 
   const pendingCount = reviews.filter((review) => review.status !== 'published').length;
+
+  const pendingApplicationCount = ownerApplications.filter(
+    (application) => application.status === 'pending',
+  ).length;
+
+  const activeApplicationCount = ownerApplications.filter(
+    (application) => ['pending', 'under_review'].includes(application.status),
+  ).length;
+
+  const visibleApplications = useMemo(() => {
+    if (applicationFilter === 'all') return ownerApplications;
+
+    return ownerApplications.filter(
+      (application) => application.status === applicationFilter,
+    );
+  }, [ownerApplications, applicationFilter]);
 
   return (
     <main className="admin-shell">
@@ -333,6 +442,12 @@ export default function AdminPage() {
             </button>
             <button className="admin-secondary-button" onClick={() => setScreen('reviews')}>
               Manage customer reviews {pendingCount > 0 && <span className="admin-count">{pendingCount}</span>}
+            </button>
+            <button className="admin-secondary-button" onClick={openApplications}>
+              Manage owner applications
+              {activeApplicationCount > 0 && (
+                <span className="admin-count">{activeApplicationCount}</span>
+              )}
             </button>
           </section>
           <AdminFooter active="home" onNavigate={setScreen} />
@@ -566,6 +681,240 @@ export default function AdminPage() {
               </button>
             </div>
           </form>
+        </>
+      )}
+
+      {screen === 'applications' && (
+        <>
+          <SubHeader title="Owner Applications" onBack={back} />
+          <section className="admin-page-content">
+            <p className="admin-subtitle">
+              Review requests from customers who want to manage laundry shops.
+            </p>
+
+            <div className="admin-filter-row">
+              {[
+                ['pending', 'Pending'],
+                ['under_review', 'Under Review'],
+                ['approved', 'Approved'],
+                ['rejected', 'Rejected'],
+                ['all', 'All'],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  className={applicationFilter === value ? 'active' : ''}
+                  onClick={() => setApplicationFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="admin-section-heading">
+              <h2>{visibleApplications.length} Applications</h2>
+            </div>
+
+            <div className="admin-application-list">
+              {visibleApplications.map((application) => (
+                <article className="admin-application-card" key={application.id}>
+                  <button
+                    className="admin-application-main"
+                    onClick={() => openApplication(application.id)}
+                    disabled={busy}
+                  >
+                    <div className="admin-application-top">
+                      <strong>{application.applicant_name || 'Unknown applicant'}</strong>
+                      <span className={`application-status status-${application.status}`}>
+                        {application.status.replace('_', ' ')}
+                      </span>
+                    </div>
+
+                    <span className="admin-application-type">
+                      {application.application_type === 'new_shop'
+                        ? 'New shop registration'
+                        : 'Claim existing shop'}
+                    </span>
+
+                    <span className="admin-application-shop">
+                      {application.shop_name || 'New shop proposal'}
+                    </span>
+
+                    <span className="admin-application-meta">
+                      {application.applicant_email}
+                    </span>
+
+                    <span className="admin-application-meta">
+                      Submitted: {new Date(application.created_at).toLocaleDateString()}
+                      {' · '}
+                      {application.documentCount} evidence file(s)
+                    </span>
+                  </button>
+                </article>
+              ))}
+
+              {!visibleApplications.length && (
+                <EmptyState text="No applications found in this category." />
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {screen === 'application-detail' && selectedApplication && (
+        <>
+          <SubHeader
+            title="Application Details"
+            onBack={() => setScreen('applications')}
+          />
+
+          <section className="admin-page-content">
+            <div className="admin-application-detail-header">
+              <span className={`application-status status-${selectedApplication.status}`}>
+                {selectedApplication.status.replace('_', ' ')}
+              </span>
+              <p className="admin-subtitle">
+                Submitted {new Date(selectedApplication.submittedAt).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="admin-application-detail-section">
+              <h2>Applicant Information</h2>
+              <p><strong>Name:</strong> {selectedApplication.applicant?.name || 'Not provided'}</p>
+              <p><strong>Email:</strong> {selectedApplication.applicant?.email || 'Not provided'}</p>
+              <p><strong>Phone:</strong> {selectedApplication.applicant?.phoneNumber || 'Not provided'}</p>
+            </div>
+
+            <div className="admin-application-detail-section">
+              <h2>Application Information</h2>
+              <p>
+                <strong>Type:</strong>{' '}
+                {selectedApplication.applicationType === 'new_shop'
+                  ? 'New shop registration'
+                  : 'Claim existing shop'}
+              </p>
+
+              {selectedApplication.applicationType === 'new_shop' && (
+                <>
+                  <h3>Proposed Shop</h3>
+                  {selectedApplication.proposedShopData?.shop && (
+                    <>
+                      <p><strong>Name:</strong> {selectedApplication.proposedShopData.shop.name}</p>
+                      <p><strong>Address:</strong> {selectedApplication.proposedShopData.shop.address}</p>
+                      <p><strong>Description:</strong> {selectedApplication.proposedShopData.shop.description || 'Not provided'}</p>
+                      <p><strong>Phone:</strong> {selectedApplication.proposedShopData.shop.phoneNumber || 'Not provided'}</p>
+                    </>
+                  )}
+                </>
+              )}
+
+              {selectedApplication.applicationType === 'claim_existing' && (
+                <>
+                  <h3>Shop Being Claimed</h3>
+                  <p><strong>Shop:</strong> {selectedApplication.currentShop?.name || selectedApplication.shopName || 'Unavailable'}</p>
+                  <p><strong>Address:</strong> {selectedApplication.currentShop?.address || 'Not available'}</p>
+                  <p><strong>Description:</strong> {selectedApplication.currentShop?.description || 'Not available'}</p>
+                  <p><strong>Phone:</strong> {selectedApplication.currentShop?.phoneNumber || 'Not available'}</p>
+                </>
+              )}
+            </div>
+
+            <div className="admin-application-detail-section">
+              <h2>Supporting Evidence</h2>
+              {selectedApplication.documents?.length ? (
+                <div className="admin-application-documents">
+                  {selectedApplication.documents.map((document) => (
+                    <div className="admin-application-document" key={document.id}>
+                      <div>
+                        <strong>{document.originalFilename}</strong>
+                        <p>
+                          {(document.fileSizeBytes / 1024 / 1024).toFixed(2)} MB
+                          {' · '}
+                          {document.mimeType}
+                        </p>
+                      </div>
+                      <button
+                        className="admin-secondary-button"
+                        onClick={() => downloadApplicationEvidence(document.id)}
+                      >
+                        View evidence
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p>No evidence documents were attached.</p>
+              )}
+            </div>
+
+            {selectedApplication.status === 'pending' ||
+            selectedApplication.status === 'under_review' ? (
+              <div className="admin-application-review-section">
+                <h2>Review Decision</h2>
+
+                <label htmlFor="application-decision-reason">
+                  Decision reason (visible to applicant when rejected)
+                </label>
+                <textarea
+                  id="application-decision-reason"
+                  value={decisionReason}
+                  onChange={(event) => setDecisionReason(event.target.value)}
+                  maxLength={1000}
+                  placeholder="Explain the decision or provide feedback..."
+                />
+
+                <label htmlFor="application-admin-notes">
+                  Internal admin notes (private)
+                </label>
+                <textarea
+                  id="application-admin-notes"
+                  value={adminNotes}
+                  onChange={(event) => setAdminNotes(event.target.value)}
+                  maxLength={5000}
+                  placeholder="Notes for other administrators..."
+                />
+
+                <div className="admin-application-actions">
+                  {selectedApplication.status === 'pending' && (
+                    <button
+                      className="admin-secondary-button"
+                      disabled={busy}
+                      onClick={() => reviewApplication('under_review')}
+                    >
+                      Mark Under Review
+                    </button>
+                  )}
+
+                  <button
+                    className="admin-primary-button"
+                    disabled={busy}
+                    onClick={() => reviewApplication('approved')}
+                  >
+                    Approve Application
+                  </button>
+
+                  <button
+                    className="admin-danger-button"
+                    disabled={busy}
+                    onClick={() => reviewApplication('rejected')}
+                  >
+                    Reject Application
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="admin-application-detail-section">
+                <h2>Review Result</h2>
+                <p><strong>Decision reason:</strong> {selectedApplication.decisionReason || 'None provided'}</p>
+                <p><strong>Reviewed by:</strong> {selectedApplication.reviewerName || 'Not available'}</p>
+                {selectedApplication.reviewedAt && (
+                  <p><strong>Reviewed on:</strong> {new Date(selectedApplication.reviewedAt).toLocaleString()}</p>
+                )}
+              </div>
+            )}
+
+            {error && <p className="admin-error">{error}</p>}
+            {notice && <p className="admin-notice">{notice}</p>}
+          </section>
         </>
       )}
 
